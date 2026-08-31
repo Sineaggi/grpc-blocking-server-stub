@@ -18,6 +18,7 @@ public final class ServiceCodeGenerator {
   private static final ClassName STATUS = ClassName.get("io.grpc", "Status");
   private static final ClassName STATUS_EXCEPTION = ClassName.get("io.grpc", "StatusException");
   private static final ClassName STREAM_OBSERVER = ClassName.get("io.grpc.stub", "StreamObserver");
+  private static final ClassName ITERATOR = ClassName.get("java.util", "Iterator");
 
   public List<JavaFile> generate(FileDescriptorProto file) {
     List<JavaFile> results = new ArrayList<>();
@@ -41,8 +42,13 @@ public final class ServiceCodeGenerator {
       String methodJavaName = JavaNames.methodJavaName(method.getName());
       ClassName requestType = JavaNames.messageClassName(file, method.getInputType());
       ClassName responseType = JavaNames.messageClassName(file, method.getOutputType());
-      methods.add(unaryOverride(methodJavaName, requestType, responseType));
-      methods.add(unaryAbstract(methodJavaName, requestType, responseType));
+      if (method.getServerStreaming()) {
+        methods.add(serverStreamingOverride(methodJavaName, requestType, responseType));
+        methods.add(serverStreamingAbstract(methodJavaName, requestType, responseType));
+      } else {
+        methods.add(unaryOverride(methodJavaName, requestType, responseType));
+        methods.add(unaryAbstract(methodJavaName, requestType, responseType));
+      }
     }
 
     TypeSpec implBase =
@@ -83,6 +89,36 @@ public final class ServiceCodeGenerator {
     return MethodSpec.methodBuilder(name)
         .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
         .returns(responseType)
+        .addParameter(requestType, "request")
+        .addException(STATUS_EXCEPTION)
+        .build();
+  }
+
+  private MethodSpec serverStreamingOverride(String name, TypeName requestType, TypeName responseType) {
+    TypeName iteratorOfResponse = ParameterizedTypeName.get(ITERATOR, responseType);
+    return MethodSpec.methodBuilder(name)
+        .addAnnotation(Override.class)
+        .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
+        .addParameter(requestType, "request")
+        .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
+        .beginControlFlow("try")
+        .addStatement("$T it = $N(request)", iteratorOfResponse, name)
+        .beginControlFlow("while (it.hasNext())")
+        .addStatement("responseObserver.onNext(it.next())")
+        .endControlFlow()
+        .addStatement("responseObserver.onCompleted()")
+        .nextControlFlow("catch ($T e)", STATUS_EXCEPTION)
+        .addStatement("responseObserver.onError(e)")
+        .nextControlFlow("catch ($T e)", RuntimeException.class)
+        .addStatement("responseObserver.onError($T.INTERNAL.withCause(e).asRuntimeException())", STATUS)
+        .endControlFlow()
+        .build();
+  }
+
+  private MethodSpec serverStreamingAbstract(String name, TypeName requestType, TypeName responseType) {
+    return MethodSpec.methodBuilder(name)
+        .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+        .returns(ParameterizedTypeName.get(ITERATOR, responseType))
         .addParameter(requestType, "request")
         .addException(STATUS_EXCEPTION)
         .build();

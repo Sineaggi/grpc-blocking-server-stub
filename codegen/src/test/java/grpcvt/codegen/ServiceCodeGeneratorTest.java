@@ -30,6 +30,24 @@ class ServiceCodeGeneratorTest {
         .build();
   }
 
+  private static FileDescriptorProto routeGuideFile() {
+    MethodDescriptorProto listFeatures =
+        MethodDescriptorProto.newBuilder()
+            .setName("ListFeatures")
+            .setInputType(".routeguide.Rectangle")
+            .setOutputType(".routeguide.Feature")
+            .setServerStreaming(true)
+            .build();
+    ServiceDescriptorProto routeGuide =
+        ServiceDescriptorProto.newBuilder().setName("RouteGuide").addMethod(listFeatures).build();
+    return FileDescriptorProto.newBuilder()
+        .setName("route_guide.proto")
+        .setPackage("routeguide")
+        .setOptions(FileOptions.newBuilder().setJavaPackage("routeguide").setJavaMultipleFiles(true))
+        .addService(routeGuide)
+        .build();
+  }
+
   @Test
   void generate_producesOneJavaFilePerService() {
     List<JavaFile> files = new ServiceCodeGenerator().generate(greeterFile());
@@ -58,6 +76,24 @@ class ServiceCodeGeneratorTest {
         source);
     assertTrue(
         source.contains("public abstract HelloReply sayHello(HelloRequest request) throws StatusException;"),
+        source);
+  }
+
+  @Test
+  void generate_serverStreamingMethod_returnsBlockingIterator() {
+    JavaFile file = new ServiceCodeGenerator().generate(routeGuideFile()).get(0);
+    String source = file.toString();
+
+    assertTrue(
+        source.contains(
+            "public final void listFeatures(Rectangle request, StreamObserver<Feature> responseObserver)"),
+        source);
+    assertTrue(source.contains("Iterator<Feature> it = listFeatures(request);"), source);
+    assertTrue(source.contains("while (it.hasNext()) {"), source);
+    assertTrue(source.contains("responseObserver.onNext(it.next());"), source);
+    assertTrue(
+        source.contains(
+            "public abstract Iterator<Feature> listFeatures(Rectangle request) throws StatusException;"),
         source);
   }
 }
