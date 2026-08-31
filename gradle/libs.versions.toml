@@ -1,7 +1,9 @@
 [versions]
 protobuf = "4.36.0"
 javapoet = "1.13.0"
+grpc = "1.83.1"
 
 [libraries]
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 javapoet = { module = "com.squareup:javapoet", version.ref = "javapoet" }
+grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
