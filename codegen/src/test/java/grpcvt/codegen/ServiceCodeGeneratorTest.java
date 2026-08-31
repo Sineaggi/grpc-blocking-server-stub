@@ -1,0 +1,63 @@
+package grpcvt.codegen;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.DescriptorProtos.FileOptions;
+import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
+import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
+import com.squareup.javapoet.JavaFile;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class ServiceCodeGeneratorTest {
+
+  private static FileDescriptorProto greeterFile() {
+    MethodDescriptorProto sayHello =
+        MethodDescriptorProto.newBuilder()
+            .setName("SayHello")
+            .setInputType(".helloworld.HelloRequest")
+            .setOutputType(".helloworld.HelloReply")
+            .build();
+    ServiceDescriptorProto greeter =
+        ServiceDescriptorProto.newBuilder().setName("Greeter").addMethod(sayHello).build();
+    return FileDescriptorProto.newBuilder()
+        .setName("helloworld.proto")
+        .setPackage("helloworld")
+        .setOptions(FileOptions.newBuilder().setJavaPackage("helloworld").setJavaMultipleFiles(true))
+        .addService(greeter)
+        .build();
+  }
+
+  @Test
+  void generate_producesOneJavaFilePerService() {
+    List<JavaFile> files = new ServiceCodeGenerator().generate(greeterFile());
+    assertEquals(1, files.size());
+  }
+
+  @Test
+  void generate_unaryMethod_hasBlockingOverrideAndAbstractMethod() {
+    JavaFile file = new ServiceCodeGenerator().generate(greeterFile()).get(0);
+    String source = file.toString();
+
+    assertTrue(source.contains("package helloworld;"), source);
+    assertTrue(source.contains("class GreeterBlockingGrpc"), source);
+    assertTrue(source.contains("class GreeterBlockingImplBase extends GreeterGrpc.GreeterImplBase"), source);
+    assertTrue(
+        source.contains(
+            "public final void sayHello(HelloRequest request, StreamObserver<HelloReply> responseObserver)"),
+        source);
+    assertTrue(source.contains("responseObserver.onNext(sayHello(request));"), source);
+    assertTrue(source.contains("responseObserver.onCompleted();"), source);
+    assertTrue(source.contains("} catch (StatusException e) {"), source);
+    assertTrue(source.contains("responseObserver.onError(e);"), source);
+    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
+    assertTrue(
+        source.contains("responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
+        source);
+    assertTrue(
+        source.contains("public abstract HelloReply sayHello(HelloRequest request) throws StatusException;"),
+        source);
+  }
+}
