@@ -96,4 +96,74 @@ class ServiceCodeGeneratorTest {
             "public abstract Iterator<Feature> listFeatures(Rectangle request) throws StatusException;"),
         source);
   }
+
+  @Test
+  void generate_clientStreamingMethod_isNotOverridden() {
+    MethodDescriptorProto recordRoute =
+        MethodDescriptorProto.newBuilder()
+            .setName("RecordRoute")
+            .setInputType(".routeguide.Point")
+            .setOutputType(".routeguide.RouteSummary")
+            .setClientStreaming(true)
+            .build();
+    ServiceDescriptorProto routeGuide =
+        ServiceDescriptorProto.newBuilder().setName("RouteGuide").addMethod(recordRoute).build();
+    FileDescriptorProto file =
+        FileDescriptorProto.newBuilder()
+            .setName("route_guide.proto")
+            .setPackage("routeguide")
+            .setOptions(FileOptions.newBuilder().setJavaPackage("routeguide").setJavaMultipleFiles(true))
+            .addService(routeGuide)
+            .build();
+
+    String source = new ServiceCodeGenerator().generate(file).get(0).toString();
+
+    assertTrue(source.contains("class RouteGuideBlockingImplBase extends RouteGuideGrpc.RouteGuideImplBase"), source);
+    assertTrue(!source.contains("recordRoute"), source);
+  }
+
+  @Test
+  void generate_bidiStreamingMethod_isNotOverridden() {
+    MethodDescriptorProto routeChat =
+        MethodDescriptorProto.newBuilder()
+            .setName("RouteChat")
+            .setInputType(".routeguide.RouteNote")
+            .setOutputType(".routeguide.RouteNote")
+            .setClientStreaming(true)
+            .setServerStreaming(true)
+            .build();
+    ServiceDescriptorProto routeGuide =
+        ServiceDescriptorProto.newBuilder().setName("RouteGuide").addMethod(routeChat).build();
+    FileDescriptorProto file =
+        FileDescriptorProto.newBuilder()
+            .setName("route_guide.proto")
+            .setPackage("routeguide")
+            .setOptions(FileOptions.newBuilder().setJavaPackage("routeguide").setJavaMultipleFiles(true))
+            .addService(routeGuide)
+            .build();
+
+    String source = new ServiceCodeGenerator().generate(file).get(0).toString();
+
+    assertTrue(!source.contains("routeChat"), source);
+  }
+
+  @Test
+  void generate_multipleServicesInOneFile_produceOneJavaFileEach() {
+    ServiceDescriptorProto serviceA = ServiceDescriptorProto.newBuilder().setName("ServiceA").build();
+    ServiceDescriptorProto serviceB = ServiceDescriptorProto.newBuilder().setName("ServiceB").build();
+    FileDescriptorProto file =
+        FileDescriptorProto.newBuilder()
+            .setName("two.proto")
+            .setPackage("two")
+            .setOptions(FileOptions.newBuilder().setJavaPackage("two").setJavaMultipleFiles(true))
+            .addService(serviceA)
+            .addService(serviceB)
+            .build();
+
+    List<JavaFile> files = new ServiceCodeGenerator().generate(file);
+
+    assertEquals(2, files.size());
+    assertTrue(files.get(0).toString().contains("class ServiceABlockingGrpc"), files.get(0).toString());
+    assertTrue(files.get(1).toString().contains("class ServiceBBlockingGrpc"), files.get(1).toString());
+  }
 }
