@@ -19,6 +19,8 @@ public final class ServiceCodeGenerator {
   private static final ClassName STATUS_EXCEPTION = ClassName.get("io.grpc", "StatusException");
   private static final ClassName STREAM_OBSERVER = ClassName.get("io.grpc.stub", "StreamObserver");
   private static final ClassName ITERATOR = ClassName.get("java.util", "Iterator");
+  private static final ClassName BLOCKING_SERVER_CALL = ClassName.get("grpcvt.runtime", "BlockingServerCall");
+  private static final ClassName THREAD = ClassName.get(Thread.class);
 
   public List<JavaFile> generate(FileDescriptorProto file) {
     List<JavaFile> results = new ArrayList<>();
@@ -36,13 +38,18 @@ public final class ServiceCodeGenerator {
 
     List<MethodSpec> methods = new ArrayList<>();
     for (MethodDescriptorProto method : service.getMethodList()) {
-      if (method.getClientStreaming()) {
-        continue;
-      }
       String methodJavaName = JavaNames.methodJavaName(method.getName());
       ClassName requestType = JavaNames.messageClassName(file, method.getInputType());
       ClassName responseType = JavaNames.messageClassName(file, method.getOutputType());
-      if (method.getServerStreaming()) {
+      boolean clientStreaming = method.getClientStreaming();
+      boolean serverStreaming = method.getServerStreaming();
+      if (clientStreaming && serverStreaming) {
+        methods.add(bidiOverride(methodJavaName, requestType, responseType));
+        methods.add(bidiAbstract(methodJavaName, requestType, responseType));
+      } else if (clientStreaming) {
+        methods.add(clientStreamingOverride(methodJavaName, requestType, responseType));
+        methods.add(clientStreamingAbstract(methodJavaName, requestType, responseType));
+      } else if (serverStreaming) {
         methods.add(serverStreamingOverride(methodJavaName, requestType, responseType));
         methods.add(serverStreamingAbstract(methodJavaName, requestType, responseType));
       } else {
@@ -120,6 +127,69 @@ public final class ServiceCodeGenerator {
         .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
         .returns(ParameterizedTypeName.get(ITERATOR, responseType))
         .addParameter(requestType, "request")
+        .addException(STATUS_EXCEPTION)
+        .build();
+  }
+
+  private MethodSpec clientStreamingOverride(String name, TypeName requestType, TypeName responseType) {
+    TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
+    return MethodSpec.methodBuilder(name)
+        .addAnnotation(Override.class)
+        .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
+        .returns(ParameterizedTypeName.get(STREAM_OBSERVER, requestType))
+        .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
+        .addStatement("$T call = new $T<>(responseObserver)", callType, BLOCKING_SERVER_CALL)
+        .beginControlFlow("$T.ofVirtual().start(() ->", THREAD)
+        .beginControlFlow("try")
+        .addStatement("responseObserver.onNext($N(call))", name)
+        .addStatement("responseObserver.onCompleted()")
+        .nextControlFlow("catch ($T e)", STATUS_EXCEPTION)
+        .addStatement("responseObserver.onError(e)")
+        .nextControlFlow("catch ($T e)", RuntimeException.class)
+        .addStatement("responseObserver.onError($T.INTERNAL.withCause(e).asRuntimeException())", STATUS)
+        .endControlFlow()
+        .endControlFlow(")")
+        .addStatement("return call")
+        .build();
+  }
+
+  private MethodSpec clientStreamingAbstract(String name, TypeName requestType, TypeName responseType) {
+    TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
+    return MethodSpec.methodBuilder(name)
+        .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+        .returns(responseType)
+        .addParameter(callType, "call")
+        .addException(STATUS_EXCEPTION)
+        .build();
+  }
+
+  private MethodSpec bidiOverride(String name, TypeName requestType, TypeName responseType) {
+    TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
+    return MethodSpec.methodBuilder(name)
+        .addAnnotation(Override.class)
+        .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
+        .returns(ParameterizedTypeName.get(STREAM_OBSERVER, requestType))
+        .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
+        .addStatement("$T call = new $T<>(responseObserver)", callType, BLOCKING_SERVER_CALL)
+        .beginControlFlow("$T.ofVirtual().start(() ->", THREAD)
+        .beginControlFlow("try")
+        .addStatement("$N(call)", name)
+        .addStatement("responseObserver.onCompleted()")
+        .nextControlFlow("catch ($T e)", STATUS_EXCEPTION)
+        .addStatement("responseObserver.onError(e)")
+        .nextControlFlow("catch ($T e)", RuntimeException.class)
+        .addStatement("responseObserver.onError($T.INTERNAL.withCause(e).asRuntimeException())", STATUS)
+        .endControlFlow()
+        .endControlFlow(")")
+        .addStatement("return call")
+        .build();
+  }
+
+  private MethodSpec bidiAbstract(String name, TypeName requestType, TypeName responseType) {
+    TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
+    return MethodSpec.methodBuilder(name)
+        .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+        .addParameter(callType, "call")
         .addException(STATUS_EXCEPTION)
         .build();
   }

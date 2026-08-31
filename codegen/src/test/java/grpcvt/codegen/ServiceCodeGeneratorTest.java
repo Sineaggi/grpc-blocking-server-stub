@@ -98,7 +98,7 @@ class ServiceCodeGeneratorTest {
   }
 
   @Test
-  void generate_clientStreamingMethod_isNotOverridden() {
+  void generate_clientStreamingMethod_getsBlockingOverride() {
     MethodDescriptorProto recordRoute =
         MethodDescriptorProto.newBuilder()
             .setName("RecordRoute")
@@ -118,12 +118,32 @@ class ServiceCodeGeneratorTest {
 
     String source = new ServiceCodeGenerator().generate(file).get(0).toString();
 
-    assertTrue(source.contains("class RouteGuideBlockingImplBase extends RouteGuideGrpc.RouteGuideImplBase"), source);
-    assertTrue(!source.contains("recordRoute"), source);
+    assertTrue(
+        source.contains(
+            "public final StreamObserver<Point> recordRoute(StreamObserver<RouteSummary> responseObserver)"),
+        source);
+    assertTrue(
+        source.contains(
+            "BlockingServerCall<Point, RouteSummary> call = new BlockingServerCall<>(responseObserver);"),
+        source);
+    assertTrue(source.contains("Thread.ofVirtual().start(() -> {"), source);
+    assertTrue(source.contains("responseObserver.onNext(recordRoute(call));"), source);
+    assertTrue(source.contains("responseObserver.onCompleted();"), source);
+    assertTrue(source.contains("} catch (StatusException e) {"), source);
+    assertTrue(source.contains("responseObserver.onError(e);"), source);
+    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
+    assertTrue(
+        source.contains("responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
+        source);
+    assertTrue(source.contains("return call;"), source);
+    assertTrue(
+        source.contains(
+            "public abstract RouteSummary recordRoute(BlockingServerCall<Point, RouteSummary> call) throws\n        StatusException;"),
+        source);
   }
 
   @Test
-  void generate_bidiStreamingMethod_isNotOverridden() {
+  void generate_bidiStreamingMethod_getsBlockingOverride() {
     MethodDescriptorProto routeChat =
         MethodDescriptorProto.newBuilder()
             .setName("RouteChat")
@@ -144,7 +164,22 @@ class ServiceCodeGeneratorTest {
 
     String source = new ServiceCodeGenerator().generate(file).get(0).toString();
 
-    assertTrue(!source.contains("routeChat"), source);
+    assertTrue(
+        source.contains(
+            "public final StreamObserver<RouteNote> routeChat(StreamObserver<RouteNote> responseObserver)"),
+        source);
+    assertTrue(
+        source.contains(
+            "BlockingServerCall<RouteNote, RouteNote> call = new BlockingServerCall<>(responseObserver);"),
+        source);
+    assertTrue(source.contains("Thread.ofVirtual().start(() -> {"), source);
+    assertTrue(source.contains("routeChat(call);"), source);
+    assertTrue(source.contains("responseObserver.onCompleted();"), source);
+    assertTrue(source.contains("return call;"), source);
+    assertTrue(
+        source.contains(
+            "public abstract void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws\n        StatusException;"),
+        source);
   }
 
   @Test
