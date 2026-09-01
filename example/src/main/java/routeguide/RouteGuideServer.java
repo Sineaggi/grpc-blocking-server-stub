@@ -7,6 +7,10 @@ import java.util.List;
 
 public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
+  public RouteGuideServer() {
+    super(Thread.ofVirtual().factory());
+  }
+
   private final List<Feature> features =
       List.of(
           Feature.newBuilder()
@@ -48,7 +52,7 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   }
 
   @Override
-  public RouteSummary recordRoute(grpcvt.runtime.BlockingServerCall<Point, ?> call)
+  public RouteSummary recordRoute(io.github.sineaggi.grpc.bss.runtime.BlockingServerCall<Point, ?> call)
       throws StatusException {
     int pointCount = 0;
     Point previous = null;
@@ -69,7 +73,7 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   }
 
   @Override
-  public void routeChat(grpcvt.runtime.BlockingServerCall<RouteNote, RouteNote> call)
+  public void routeChat(io.github.sineaggi.grpc.bss.runtime.BlockingServerCall<RouteNote, RouteNote> call)
       throws StatusException {
     List<RouteNote> seen = new ArrayList<>();
     while (call.hasNext()) {

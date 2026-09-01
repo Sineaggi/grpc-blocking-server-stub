@@ -3,9 +3,7 @@ plugins {
     alias(libs.plugins.protobuf)
 }
 
-repositories {
-    mavenCentral()
-}
+group = "io.github.sineaggi.grpc.bss"
 
 dependencies {
     implementation(libs.protobuf.java)
@@ -15,21 +13,21 @@ dependencies {
     testImplementation(libs.grpc.inprocess)
 }
 
-val vtPluginDistributionDeps = configurations.dependencyScope("vtPluginDistributionDeps")
+val bssPluginDistributionDeps = configurations.dependencyScope("bssPluginDistributionDeps")
 
-val vtPluginDistribution =
-    configurations.resolvable("vtPluginDistribution") {
-        extendsFrom(vtPluginDistributionDeps)
+val bssPluginDistribution =
+    configurations.resolvable("bssPluginDistribution") {
+        extendsFrom(bssPluginDistributionDeps)
         attributes {
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpcvt-plugin-distribution"))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpc-bss-plugin-distribution"))
         }
     }
 
 dependencies {
-    add(vtPluginDistributionDeps.name, project(":codegen"))
+    add(bssPluginDistributionDeps.name, project(":codegen"))
 }
 
-val vtPluginExecutable = vtPluginDistribution.map { it.singleFile.resolve("bin/protoc-gen-grpc-vt") }
+val bssPluginExecutable = bssPluginDistribution.map { it.singleFile.resolve("bin/protoc-gen-grpc-bss") }
 
 protobuf {
     protoc {
@@ -39,16 +37,16 @@ protobuf {
         register("grpc") {
             artifact = libs.grpcProtocGenGrpcJava.get().toString()
         }
-        register("grpcvt") {
-            path = vtPluginExecutable.get().path
+        register("grpcbss") {
+            path = bssPluginExecutable.get().path
         }
     }
     generateProtoTasks {
         all().configureEach {
-            inputs.files(vtPluginDistribution)
+            inputs.files(bssPluginDistribution)
             plugins {
                 register("grpc")
-                register("grpcvt")
+                register("grpcbss")
             }
         }
     }

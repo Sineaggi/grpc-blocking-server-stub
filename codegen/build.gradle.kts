@@ -2,9 +2,7 @@ plugins {
     application
 }
 
-repositories {
-    mavenCentral()
-}
+group = "io.github.sineaggi.grpc.bss"
 
 dependencies {
     implementation(libs.protobuf.java)
@@ -12,19 +10,19 @@ dependencies {
 }
 
 application {
-    mainClass.set("grpcvt.codegen.Main")
-    applicationName = "protoc-gen-grpc-vt"
+    mainClass.set("io.github.sineaggi.grpc.bss.codegen.Main")
+    applicationName = "protoc-gen-grpc-bss"
 }
 
-val vtPluginDistribution =
-    configurations.consumable("vtPluginDistribution") {
+val bssPluginDistribution =
+    configurations.consumable("bssPluginDistribution") {
         attributes {
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpcvt-plugin-distribution"))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpc-bss-plugin-distribution"))
         }
     }
 
 artifacts {
-    add(vtPluginDistribution.name, tasks.named("installDist"))
+    add(bssPluginDistribution.name, tasks.named("installDist"))
 }
 
 testing {

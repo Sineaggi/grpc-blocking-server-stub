@@ -2,7 +2,7 @@ package routeguide;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import grpcvt.runtime.BlockingResponseWriter;
+import io.github.sineaggi.grpc.bss.runtime.BlockingResponseWriter;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.StatusException;

@@ -2,9 +2,7 @@ plugins {
     `java-library`
 }
 
-repositories {
-    mavenCentral()
-}
+group = "io.github.sineaggi.grpc.bss"
 
 dependencies {
     api(libs.grpc.stub)
