@@ -10,6 +10,10 @@ import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
 import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.PrintStream;
 import org.junit.jupiter.api.Test;
 
 class MainTest {
@@ -52,5 +56,29 @@ class MainTest {
         CodeGeneratorRequest.newBuilder().addFileToGenerate("missing.proto").build();
 
     assertThrows(IllegalArgumentException.class, () -> Main.buildResponse(request));
+  }
+
+  @Test
+  void main_writesErrorResponseInsteadOfThrowing() throws Exception {
+    CodeGeneratorRequest request =
+        CodeGeneratorRequest.newBuilder().addFileToGenerate("missing.proto").build();
+
+    InputStream originalIn = System.in;
+    PrintStream originalOut = System.out;
+    ByteArrayOutputStream capturedOut = new ByteArrayOutputStream();
+    try {
+      System.setIn(new ByteArrayInputStream(request.toByteArray()));
+      System.setOut(new PrintStream(capturedOut));
+
+      Main.main(new String[0]);
+    } finally {
+      System.setIn(originalIn);
+      System.setOut(originalOut);
+    }
+
+    CodeGeneratorResponse response = CodeGeneratorResponse.parseFrom(capturedOut.toByteArray());
+
+    assertTrue(response.hasError());
+    assertEquals("Unknown file to generate: missing.proto", response.getError());
   }
 }

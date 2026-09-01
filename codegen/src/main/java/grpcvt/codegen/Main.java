@@ -15,7 +15,12 @@ public final class Main {
   public static void main(String[] args) throws IOException {
     byte[] input = System.in.readAllBytes();
     CodeGeneratorRequest request = CodeGeneratorRequest.parseFrom(input);
-    CodeGeneratorResponse response = buildResponse(request);
+    CodeGeneratorResponse response;
+    try {
+      response = buildResponse(request);
+    } catch (IllegalArgumentException e) {
+      response = CodeGeneratorResponse.newBuilder().setError(e.getMessage()).build();
+    }
     System.out.write(response.toByteArray());
     System.out.flush();
   }
