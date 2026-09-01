@@ -183,6 +183,29 @@ class ServiceCodeGeneratorTest {
   }
 
   @Test
+  void generate_reservedWordMethodName_doesNotCrash() {
+    MethodDescriptorProto classMethod =
+        MethodDescriptorProto.newBuilder()
+            .setName("Class")
+            .setInputType(".helloworld.HelloRequest")
+            .setOutputType(".helloworld.HelloReply")
+            .build();
+    ServiceDescriptorProto greeter =
+        ServiceDescriptorProto.newBuilder().setName("Greeter").addMethod(classMethod).build();
+    FileDescriptorProto file =
+        FileDescriptorProto.newBuilder()
+            .setName("helloworld.proto")
+            .setPackage("helloworld")
+            .setOptions(FileOptions.newBuilder().setJavaPackage("helloworld").setJavaMultipleFiles(true))
+            .addService(greeter)
+            .build();
+
+    String source = new ServiceCodeGenerator().generate(file).get(0).toString();
+
+    assertTrue(source.contains("class_(HelloRequest request)"), source);
+  }
+
+  @Test
   void generate_multipleServicesInOneFile_produceOneJavaFileEach() {
     ServiceDescriptorProto serviceA = ServiceDescriptorProto.newBuilder().setName("ServiceA").build();
     ServiceDescriptorProto serviceB = ServiceDescriptorProto.newBuilder().setName("ServiceB").build();

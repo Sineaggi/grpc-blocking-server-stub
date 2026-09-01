@@ -88,4 +88,25 @@ class JavaNamesTest {
     assertEquals("sayHello", JavaNames.methodJavaName("SayHello"));
     assertEquals("getHTTPStatus", JavaNames.methodJavaName("GetHTTPStatus"));
   }
+
+  @Test
+  void methodJavaName_mangliesReservedWordWithTrailingUnderscore() {
+    assertEquals("class_", JavaNames.methodJavaName("Class"));
+  }
+
+  @Test
+  void methodJavaName_mangliesOtherReservedWords() {
+    assertEquals("new_", JavaNames.methodJavaName("New"));
+    assertEquals("static_", JavaNames.methodJavaName("Static"));
+  }
+
+  @Test
+  void methodJavaName_leavesNonCollidingNameUnaffected() {
+    assertEquals("sayHello", JavaNames.methodJavaName("SayHello"));
+  }
+
+  @Test
+  void methodJavaName_throwsIllegalArgumentExceptionForEmptyName() {
+    assertThrows(IllegalArgumentException.class, () -> JavaNames.methodJavaName(""));
+  }
 }

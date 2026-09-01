@@ -2,8 +2,19 @@ package grpcvt.codegen;
 
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.squareup.javapoet.ClassName;
+import java.util.Set;
 
 final class JavaNames {
+
+  private static final Set<String> RESERVED =
+      Set.of(
+          "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class",
+          "const", "continue", "default", "do", "double", "else", "enum", "extends", "final",
+          "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
+          "interface", "long", "native", "new", "package", "private", "protected", "public",
+          "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
+          "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false",
+          "null");
 
   private JavaNames() {}
 
@@ -45,8 +56,12 @@ final class JavaNames {
   }
 
   static String methodJavaName(String protoMethodName) {
+    if (protoMethodName.isEmpty()) {
+      throw new IllegalArgumentException("grpc-vt requires a non-empty RPC method name");
+    }
     char[] chars = protoMethodName.toCharArray();
     chars[0] = Character.toLowerCase(chars[0]);
-    return new String(chars);
+    String name = new String(chars);
+    return RESERVED.contains(name) ? name + "_" : name;
   }
 }
