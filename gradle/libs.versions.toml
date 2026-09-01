@@ -10,6 +10,8 @@ javapoet = { module = "com.squareup:javapoet", version.ref = "javapoet" }
 grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
 grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
 grpc-inprocess = { module = "io.grpc:grpc-inprocess", version.ref = "grpc" }
+protoc = { module = "com.google.protobuf:protoc", version.ref = "protobuf" }
+grpcProtocGenGrpcJava = { module = "io.grpc:protoc-gen-grpc-java", version.ref = "grpc" }
 
 [plugins]
 protobuf = { id = "com.google.protobuf", version.ref = "protobufGradlePlugin" }

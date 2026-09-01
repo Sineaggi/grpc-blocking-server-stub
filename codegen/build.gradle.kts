@@ -16,6 +16,17 @@ application {
     applicationName = "protoc-gen-grpc-vt"
 }
 
+val vtPluginDistribution =
+    configurations.consumable("vtPluginDistribution") {
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpcvt-plugin-distribution"))
+        }
+    }
+
+artifacts {
+    add(vtPluginDistribution.name, tasks.named("installDist"))
+}
+
 testing {
     suites {
         val test = named<JvmTestSuite>("test") {

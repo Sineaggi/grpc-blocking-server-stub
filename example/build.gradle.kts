@@ -15,29 +15,40 @@ dependencies {
     testImplementation(libs.grpc.inprocess)
 }
 
-val vtPluginExecutable =
-    project(":codegen").layout.buildDirectory.file("install/protoc-gen-grpc-vt/bin/protoc-gen-grpc-vt")
-val protobufVersion = libs.versions.protobuf.get()
-val grpcVersion = libs.versions.grpc.get()
+val vtPluginDistributionDeps = configurations.dependencyScope("vtPluginDistributionDeps")
+
+val vtPluginDistribution =
+    configurations.resolvable("vtPluginDistribution") {
+        extendsFrom(vtPluginDistributionDeps)
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpcvt-plugin-distribution"))
+        }
+    }
+
+dependencies {
+    add(vtPluginDistributionDeps.name, project(":codegen"))
+}
+
+val vtPluginExecutable = vtPluginDistribution.map { it.singleFile.resolve("bin/protoc-gen-grpc-vt") }
 
 protobuf {
     protoc {
-        artifact = "com.google.protobuf:protoc:$protobufVersion"
+        artifact = libs.protoc.get().toString()
     }
     plugins {
-        create("grpc") {
-            artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion"
+        register("grpc") {
+            artifact = libs.grpcProtocGenGrpcJava.get().toString()
         }
-        create("vt") {
-            path = vtPluginExecutable.get().asFile.path
+        register("grpcvt") {
+            path = vtPluginExecutable.get().path
         }
     }
     generateProtoTasks {
-        all().forEach { task ->
-            task.dependsOn(":codegen:installDist")
-            task.plugins {
-                create("grpc")
-                create("vt")
+        all().configureEach {
+            inputs.files(vtPluginDistribution)
+            plugins {
+                register("grpc")
+                register("grpcvt")
             }
         }
     }
