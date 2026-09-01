@@ -1,6 +1,7 @@
 package grpcvt.codegen;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
@@ -126,7 +127,7 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "BlockingServerCall<Point, RouteSummary> call = new BlockingServerCall<>(responseObserver);"),
         source);
-    assertTrue(source.contains("Thread.ofVirtual().start(() -> {"), source);
+    assertTrue(source.contains("dispatcher.dispatch(() -> {"), source);
     assertTrue(source.contains("responseObserver.onNext(recordRoute(call));"), source);
     assertTrue(source.contains("responseObserver.onCompleted();"), source);
     assertTrue(source.contains("} catch (StatusException e) {"), source);
@@ -135,11 +136,23 @@ class ServiceCodeGeneratorTest {
     assertTrue(
         source.contains("responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
+    assertTrue(
+        source.contains(
+            "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
+        source);
     assertTrue(source.contains("return call;"), source);
     assertTrue(
         source.contains(
             "public abstract RouteSummary recordRoute(BlockingServerCall<Point, RouteSummary> call) throws\n        StatusException;"),
         source);
+    assertTrue(source.contains("private final BlockingCallDispatcher dispatcher;"), source);
+    assertTrue(source.contains("protected RouteGuideBlockingImplBase() {"), source);
+    assertTrue(source.contains("this(Thread.ofVirtual().factory());"), source);
+    assertTrue(
+        source.contains("protected RouteGuideBlockingImplBase(ThreadFactory threadFactory) {"), source);
+    assertTrue(
+        source.contains("this.dispatcher = new BlockingCallDispatcher(threadFactory);"), source);
   }
 
   @Test
@@ -172,14 +185,31 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "BlockingServerCall<RouteNote, RouteNote> call = new BlockingServerCall<>(responseObserver);"),
         source);
-    assertTrue(source.contains("Thread.ofVirtual().start(() -> {"), source);
+    assertTrue(source.contains("dispatcher.dispatch(() -> {"), source);
     assertTrue(source.contains("routeChat(call);"), source);
     assertTrue(source.contains("responseObserver.onCompleted();"), source);
+    assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
+    assertTrue(
+        source.contains(
+            "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
+        source);
     assertTrue(source.contains("return call;"), source);
     assertTrue(
         source.contains(
             "public abstract void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws\n        StatusException;"),
         source);
+  }
+
+  @Test
+  void generate_serviceWithoutClientStreamingMethods_hasNoDispatcher() {
+    String unarySource = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
+    assertFalse(unarySource.contains("BlockingCallDispatcher"), unarySource);
+    assertFalse(unarySource.contains("dispatcher"), unarySource);
+
+    String serverStreamingSource =
+        new ServiceCodeGenerator().generate(routeGuideFile()).get(0).toString();
+    assertFalse(serverStreamingSource.contains("BlockingCallDispatcher"), serverStreamingSource);
+    assertFalse(serverStreamingSource.contains("dispatcher"), serverStreamingSource);
   }
 
   @Test
