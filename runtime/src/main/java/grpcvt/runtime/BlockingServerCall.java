@@ -13,6 +13,8 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
 
   public BlockingServerCall(StreamObserver<RespT> responseObserver) {
     this.responseObserver = (ServerCallStreamObserver<RespT>) responseObserver;
+    this.responseObserver.disableAutoRequest();
+    this.responseObserver.request(1);
   }
 
   public ReqT read() throws StatusException {
@@ -24,6 +26,7 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
       return null;
     }
     consumeSlot();
+    responseObserver.request(1);
     return s.value;
   }
 
