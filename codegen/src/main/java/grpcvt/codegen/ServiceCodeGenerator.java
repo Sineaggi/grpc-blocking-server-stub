@@ -4,6 +4,7 @@ import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
 import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
 import com.squareup.javapoet.ClassName;
+import com.squareup.javapoet.FieldSpec;
 import com.squareup.javapoet.JavaFile;
 import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.ParameterizedTypeName;
@@ -21,6 +22,11 @@ public final class ServiceCodeGenerator {
   private static final ClassName ITERATOR = ClassName.get("java.util", "Iterator");
   private static final ClassName BLOCKING_SERVER_CALL = ClassName.get("grpcvt.runtime", "BlockingServerCall");
   private static final ClassName THREAD = ClassName.get(Thread.class);
+  private static final ClassName THREAD_FACTORY = ClassName.get("java.util.concurrent", "ThreadFactory");
+  private static final ClassName REJECTED_EXECUTION_EXCEPTION =
+      ClassName.get("java.util.concurrent", "RejectedExecutionException");
+  private static final ClassName BLOCKING_CALL_DISPATCHER =
+      ClassName.get("grpcvt.runtime", "BlockingCallDispatcher");
 
   public List<JavaFile> generate(FileDescriptorProto file) {
     List<JavaFile> results = new ArrayList<>();
@@ -58,12 +64,35 @@ public final class ServiceCodeGenerator {
       }
     }
 
-    TypeSpec implBase =
+    boolean needsDispatcher =
+        service.getMethodList().stream().anyMatch(MethodDescriptorProto::getClientStreaming);
+
+    TypeSpec.Builder implBaseBuilder =
         TypeSpec.classBuilder(serviceName + "BlockingImplBase")
             .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.ABSTRACT)
-            .superclass(implBaseSuper)
-            .addMethods(methods)
-            .build();
+            .superclass(implBaseSuper);
+
+    if (needsDispatcher) {
+      implBaseBuilder
+          .addField(
+              FieldSpec.builder(
+                      BLOCKING_CALL_DISPATCHER, "dispatcher", Modifier.PRIVATE, Modifier.FINAL)
+                  .build())
+          .addMethod(
+              MethodSpec.constructorBuilder()
+                  .addModifiers(Modifier.PROTECTED)
+                  .addStatement("this($T.ofVirtual().factory())", THREAD)
+                  .build())
+          .addMethod(
+              MethodSpec.constructorBuilder()
+                  .addModifiers(Modifier.PROTECTED)
+                  .addParameter(THREAD_FACTORY, "threadFactory")
+                  .addStatement("this.dispatcher = new $T(threadFactory)", BLOCKING_CALL_DISPATCHER)
+                  .build());
+    }
+
+    implBaseBuilder.addMethods(methods);
+    TypeSpec implBase = implBaseBuilder.build();
 
     TypeSpec wrapper =
         TypeSpec.classBuilder(serviceName + "BlockingGrpc")
@@ -139,7 +168,8 @@ public final class ServiceCodeGenerator {
         .returns(ParameterizedTypeName.get(STREAM_OBSERVER, requestType))
         .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
         .addStatement("$T call = new $T<>(responseObserver)", callType, BLOCKING_SERVER_CALL)
-        .beginControlFlow("$T.ofVirtual().start(() ->", THREAD)
+        .beginControlFlow("try")
+        .beginControlFlow("dispatcher.dispatch(() ->")
         .beginControlFlow("try")
         .addStatement("responseObserver.onNext($N(call))", name)
         .addStatement("responseObserver.onCompleted()")
@@ -149,6 +179,9 @@ public final class ServiceCodeGenerator {
         .addStatement("responseObserver.onError($T.INTERNAL.withCause(e).asRuntimeException())", STATUS)
         .endControlFlow()
         .endControlFlow(")")
+        .nextControlFlow("catch ($T e)", REJECTED_EXECUTION_EXCEPTION)
+        .addStatement("responseObserver.onError($T.UNAVAILABLE.withCause(e).asRuntimeException())", STATUS)
+        .endControlFlow()
         .addStatement("return call")
         .build();
   }
@@ -171,7 +204,8 @@ public final class ServiceCodeGenerator {
         .returns(ParameterizedTypeName.get(STREAM_OBSERVER, requestType))
         .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
         .addStatement("$T call = new $T<>(responseObserver)", callType, BLOCKING_SERVER_CALL)
-        .beginControlFlow("$T.ofVirtual().start(() ->", THREAD)
+        .beginControlFlow("try")
+        .beginControlFlow("dispatcher.dispatch(() ->")
         .beginControlFlow("try")
         .addStatement("$N(call)", name)
         .addStatement("responseObserver.onCompleted()")
@@ -181,6 +215,9 @@ public final class ServiceCodeGenerator {
         .addStatement("responseObserver.onError($T.INTERNAL.withCause(e).asRuntimeException())", STATUS)
         .endControlFlow()
         .endControlFlow(")")
+        .nextControlFlow("catch ($T e)", REJECTED_EXECUTION_EXCEPTION)
+        .addStatement("responseObserver.onError($T.UNAVAILABLE.withCause(e).asRuntimeException())", STATUS)
+        .endControlFlow()
         .addStatement("return call")
         .build();
   }
