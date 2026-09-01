@@ -8,6 +8,7 @@ repositories {
 
 dependencies {
     api(libs.grpc.stub)
+    testImplementation(libs.grpc.inprocess)
 }
 
 testing {
