@@ -195,10 +195,18 @@ class ServiceCodeGeneratorTest {
             "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
         source);
     assertTrue(source.contains("return call;"), source);
+    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
     assertTrue(
         source.contains(
-            "public abstract RouteSummary recordRoute(BlockingServerCall<Point, RouteSummary> call) throws\n        StatusException;"),
+            "ServerCalls.asyncUnimplementedUnaryCall(RouteGuideGrpc.getRecordRouteMethod(), responseObserver);"),
         source);
+    assertTrue(
+        source.contains(
+            "public RouteSummary recordRoute(BlockingServerCall<Point, RouteSummary> call) throws\n"
+                + "        StatusException {"),
+        source);
+    assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
+    assertFalse(source.contains("abstract RouteSummary recordRoute"), source);
     assertTrue(source.contains("private final BlockingCallDispatcher dispatcher;"), source);
     assertTrue(source.contains("protected RouteGuideBlockingImplBase() {"), source);
     assertTrue(source.contains("this(Thread.ofVirtual().factory());"), source);
@@ -250,10 +258,17 @@ class ServiceCodeGeneratorTest {
             "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
         source);
     assertTrue(source.contains("return call;"), source);
+    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
     assertTrue(
         source.contains(
-            "public abstract void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws\n        StatusException;"),
+            "ServerCalls.asyncUnimplementedUnaryCall(RouteGuideGrpc.getRouteChatMethod(), responseObserver);"),
         source);
+    assertTrue(
+        source.contains(
+            "public void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws StatusException {"),
+        source);
+    assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
+    assertFalse(source.contains("abstract void routeChat"), source);
   }
 
   @Test

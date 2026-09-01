@@ -60,10 +60,13 @@ public final class ServiceCodeGenerator {
       boolean clientStreaming = method.isClientStreaming();
       boolean serverStreaming = method.isServerStreaming();
       if (clientStreaming && serverStreaming) {
-        methods.add(bidiOverride(methodJavaName, requestType, responseType));
+        methods.add(
+            bidiOverride(grpcClassName, protoMethodName, methodJavaName, requestType, responseType));
         methods.add(bidiAbstract(methodJavaName, requestType, responseType));
       } else if (clientStreaming) {
-        methods.add(clientStreamingOverride(methodJavaName, requestType, responseType));
+        methods.add(
+            clientStreamingOverride(
+                grpcClassName, protoMethodName, methodJavaName, requestType, responseType));
         methods.add(clientStreamingAbstract(methodJavaName, requestType, responseType));
       } else if (serverStreaming) {
         methods.add(
@@ -212,7 +215,12 @@ public final class ServiceCodeGenerator {
         .build();
   }
 
-  private MethodSpec clientStreamingOverride(String name, TypeName requestType, TypeName responseType) {
+  private MethodSpec clientStreamingOverride(
+      ClassName grpcClassName,
+      String protoMethodName,
+      String name,
+      TypeName requestType,
+      TypeName responseType) {
     TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
     return MethodSpec.methodBuilder(name)
         .addAnnotation(Override.class)
@@ -225,6 +233,13 @@ public final class ServiceCodeGenerator {
         .beginControlFlow("try")
         .addStatement("responseObserver.onNext($N(call))", name)
         .addStatement("responseObserver.onCompleted()")
+        .nextControlFlow("catch ($T e)", NOT_OVERRIDDEN_EXCEPTION)
+        .addStatement(
+            "$T.asyncUnimplementedUnaryCall($T."
+                + methodDescriptorAccessor(protoMethodName)
+                + "(), responseObserver)",
+            SERVER_CALLS,
+            grpcClassName)
         .nextControlFlow("catch ($T e)", STATUS_EXCEPTION)
         .addStatement("responseObserver.onError(e)")
         .nextControlFlow("catch ($T e)", RuntimeException.class)
@@ -241,14 +256,20 @@ public final class ServiceCodeGenerator {
   private MethodSpec clientStreamingAbstract(String name, TypeName requestType, TypeName responseType) {
     TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
     return MethodSpec.methodBuilder(name)
-        .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+        .addModifiers(Modifier.PUBLIC)
         .returns(responseType)
         .addParameter(callType, "call")
         .addException(STATUS_EXCEPTION)
+        .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
         .build();
   }
 
-  private MethodSpec bidiOverride(String name, TypeName requestType, TypeName responseType) {
+  private MethodSpec bidiOverride(
+      ClassName grpcClassName,
+      String protoMethodName,
+      String name,
+      TypeName requestType,
+      TypeName responseType) {
     TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
     return MethodSpec.methodBuilder(name)
         .addAnnotation(Override.class)
@@ -261,6 +282,13 @@ public final class ServiceCodeGenerator {
         .beginControlFlow("try")
         .addStatement("$N(call)", name)
         .addStatement("responseObserver.onCompleted()")
+        .nextControlFlow("catch ($T e)", NOT_OVERRIDDEN_EXCEPTION)
+        .addStatement(
+            "$T.asyncUnimplementedUnaryCall($T."
+                + methodDescriptorAccessor(protoMethodName)
+                + "(), responseObserver)",
+            SERVER_CALLS,
+            grpcClassName)
         .nextControlFlow("catch ($T e)", STATUS_EXCEPTION)
         .addStatement("responseObserver.onError(e)")
         .nextControlFlow("catch ($T e)", RuntimeException.class)
@@ -277,9 +305,10 @@ public final class ServiceCodeGenerator {
   private MethodSpec bidiAbstract(String name, TypeName requestType, TypeName responseType) {
     TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
     return MethodSpec.methodBuilder(name)
-        .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+        .addModifiers(Modifier.PUBLIC)
         .addParameter(callType, "call")
         .addException(STATUS_EXCEPTION)
+        .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
         .build();
   }
 }
