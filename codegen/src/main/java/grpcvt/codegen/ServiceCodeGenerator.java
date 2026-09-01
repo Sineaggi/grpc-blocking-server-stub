@@ -29,6 +29,8 @@ public final class ServiceCodeGenerator {
   private static final ClassName NOT_OVERRIDDEN_EXCEPTION =
       ClassName.get("grpcvt.runtime", "NotOverriddenException");
   private static final ClassName SERVER_CALLS = ClassName.get("io.grpc.stub", "ServerCalls");
+  private static final ClassName BLOCKING_RESPONSE_WRITER =
+      ClassName.get("grpcvt.runtime", "BlockingResponseWriter");
 
   public List<JavaFile> generate(Descriptors.FileDescriptor file) {
     List<JavaFile> results = new ArrayList<>();
@@ -64,8 +66,11 @@ public final class ServiceCodeGenerator {
         methods.add(clientStreamingOverride(methodJavaName, requestType, responseType));
         methods.add(clientStreamingAbstract(methodJavaName, requestType, responseType));
       } else if (serverStreaming) {
-        methods.add(serverStreamingOverride(methodJavaName, requestType, responseType));
+        methods.add(
+            serverStreamingOverride(
+                grpcClassName, protoMethodName, methodJavaName, requestType, responseType));
         methods.add(serverStreamingAbstract(methodJavaName, requestType, responseType));
+        methods.add(serverStreamingWriterAbstract(methodJavaName, requestType, responseType));
       } else {
         methods.add(
             unaryOverride(grpcClassName, protoMethodName, methodJavaName, requestType, responseType));
@@ -152,19 +157,28 @@ public final class ServiceCodeGenerator {
         .build();
   }
 
-  private MethodSpec serverStreamingOverride(String name, TypeName requestType, TypeName responseType) {
-    TypeName iteratorOfResponse = ParameterizedTypeName.get(ITERATOR, responseType);
+  private MethodSpec serverStreamingOverride(
+      ClassName grpcClassName,
+      String protoMethodName,
+      String name,
+      TypeName requestType,
+      TypeName responseType) {
     return MethodSpec.methodBuilder(name)
         .addAnnotation(Override.class)
         .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
         .addParameter(requestType, "request")
         .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
         .beginControlFlow("try")
-        .addStatement("$T it = $N(request)", iteratorOfResponse, name)
-        .beginControlFlow("while (it.hasNext())")
-        .addStatement("responseObserver.onNext(it.next())")
-        .endControlFlow()
+        .addStatement(
+            "$N(request, new $T<>(responseObserver))", name, BLOCKING_RESPONSE_WRITER)
         .addStatement("responseObserver.onCompleted()")
+        .nextControlFlow("catch ($T e)", NOT_OVERRIDDEN_EXCEPTION)
+        .addStatement(
+            "$T.asyncUnimplementedUnaryCall($T."
+                + methodDescriptorAccessor(protoMethodName)
+                + "(), responseObserver)",
+            SERVER_CALLS,
+            grpcClassName)
         .nextControlFlow("catch ($T e)", STATUS_EXCEPTION)
         .addStatement("responseObserver.onError(e)")
         .nextControlFlow("catch ($T e)", RuntimeException.class)
@@ -175,10 +189,26 @@ public final class ServiceCodeGenerator {
 
   private MethodSpec serverStreamingAbstract(String name, TypeName requestType, TypeName responseType) {
     return MethodSpec.methodBuilder(name)
-        .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+        .addModifiers(Modifier.PUBLIC)
         .returns(ParameterizedTypeName.get(ITERATOR, responseType))
         .addParameter(requestType, "request")
         .addException(STATUS_EXCEPTION)
+        .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
+        .build();
+  }
+
+  private MethodSpec serverStreamingWriterAbstract(
+      String name, TypeName requestType, TypeName responseType) {
+    TypeName iteratorOfResponse = ParameterizedTypeName.get(ITERATOR, responseType);
+    return MethodSpec.methodBuilder(name)
+        .addModifiers(Modifier.PUBLIC)
+        .addParameter(requestType, "request")
+        .addParameter(ParameterizedTypeName.get(BLOCKING_RESPONSE_WRITER, responseType), "writer")
+        .addException(STATUS_EXCEPTION)
+        .addStatement("$T it = $N(request)", iteratorOfResponse, name)
+        .beginControlFlow("while (it.hasNext())")
+        .addStatement("writer.write(it.next())")
+        .endControlFlow()
         .build();
   }
 

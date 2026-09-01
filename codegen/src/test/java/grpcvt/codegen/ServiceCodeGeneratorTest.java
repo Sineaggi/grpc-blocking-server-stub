@@ -104,7 +104,7 @@ class ServiceCodeGeneratorTest {
   }
 
   @Test
-  void generate_serverStreamingMethod_returnsBlockingIterator() {
+  void generate_serverStreamingMethod_bridgeCallsWriterOverload() {
     JavaFile file = new ServiceCodeGenerator().generate(routeGuideFile()).get(0);
     String source = file.toString();
 
@@ -112,13 +112,38 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "public final void listFeatures(Rectangle request, StreamObserver<Feature> responseObserver)"),
         source);
-    assertTrue(source.contains("Iterator<Feature> it = listFeatures(request);"), source);
-    assertTrue(source.contains("while (it.hasNext()) {"), source);
-    assertTrue(source.contains("responseObserver.onNext(it.next());"), source);
+    assertTrue(
+        source.contains("listFeatures(request, new BlockingResponseWriter<>(responseObserver));"),
+        source);
+    assertTrue(source.contains("responseObserver.onCompleted();"), source);
+    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
     assertTrue(
         source.contains(
-            "public abstract Iterator<Feature> listFeatures(Rectangle request) throws StatusException;"),
+            "ServerCalls.asyncUnimplementedUnaryCall(RouteGuideGrpc.getListFeaturesMethod(), responseObserver);"),
         source);
+    assertTrue(source.contains("} catch (StatusException e) {"), source);
+    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
+  }
+
+  @Test
+  void generate_serverStreamingMethod_hasIteratorAndWriterOverloads() {
+    JavaFile file = new ServiceCodeGenerator().generate(routeGuideFile()).get(0);
+    String source = file.toString();
+
+    assertTrue(
+        source.contains(
+            "public Iterator<Feature> listFeatures(Rectangle request) throws StatusException {"),
+        source);
+    assertFalse(source.contains("abstract Iterator<Feature> listFeatures"), source);
+    assertTrue(
+        source.contains(
+            "public void listFeatures(Rectangle request, BlockingResponseWriter<Feature> writer) throws\n"
+                + "        StatusException {"),
+        source);
+    assertTrue(source.contains("Iterator<Feature> it = listFeatures(request);"), source);
+    assertTrue(source.contains("while (it.hasNext()) {"), source);
+    assertTrue(source.contains("writer.write(it.next());"), source);
+    assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
   }
 
   @Test
