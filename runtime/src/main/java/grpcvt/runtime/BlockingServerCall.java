@@ -8,11 +8,13 @@ import io.grpc.stub.StreamObserver;
 public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<ReqT> {
 
   private final ServerCallStreamObserver<RespT> responseObserver;
+  private final BlockingResponseWriter<RespT> writer;
   private final Object lock = new Object();
   private Slot<ReqT> slot;
 
   public BlockingServerCall(StreamObserver<RespT> responseObserver) {
     this.responseObserver = (ServerCallStreamObserver<RespT>) responseObserver;
+    this.writer = new BlockingResponseWriter<>(responseObserver);
     this.responseObserver.disableAutoRequest();
     this.responseObserver.request(1);
   }
@@ -39,15 +41,7 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
   }
 
   public boolean write(RespT response) throws StatusException {
-    if (responseObserver.isCancelled()) {
-      return false;
-    }
-    try {
-      responseObserver.onNext(response);
-    } catch (RuntimeException e) {
-      throw Status.fromThrowable(e).asException();
-    }
-    return true;
+    return writer.write(response);
   }
 
   @Override

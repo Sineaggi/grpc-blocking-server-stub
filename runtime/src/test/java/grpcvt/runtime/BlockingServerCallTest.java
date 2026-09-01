@@ -62,30 +62,11 @@ class BlockingServerCallTest {
   }
 
   @Test
-  void write_returnsTrueAndDelegatesOnHappyPath() throws Exception {
+  void write_delegatesToUnderlyingBlockingResponseWriter() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
     BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
     assertTrue(call.write("reply1"));
     assertEquals(List.of("reply1"), resp.values);
-  }
-
-  @Test
-  void write_returnsFalseWithoutCallingOnNextWhenCancelled() throws Exception {
-    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    resp.cancelled = true;
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
-    assertFalse(call.write("reply1"));
-    assertTrue(resp.values.isEmpty());
-  }
-
-  @Test
-  void write_throwsCheckedStatusExceptionWhenOnNextThrows() {
-    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    resp.throwOnNextException = Status.CANCELLED.asRuntimeException();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
-
-    StatusException e = assertThrows(StatusException.class, () -> call.write("reply1"));
-    assertEquals(Status.Code.CANCELLED, e.getStatus().getCode());
   }
 
   @Test
