@@ -14,3 +14,4 @@ plugins {
 rootProject.name = "grpc-vt"
 include("codegen")
 include("runtime")
+include("example")
