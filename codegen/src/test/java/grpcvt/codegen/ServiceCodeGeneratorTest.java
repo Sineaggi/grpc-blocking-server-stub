@@ -2,19 +2,22 @@ package grpcvt.codegen;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
 import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
+import com.google.protobuf.Descriptors.FileDescriptor;
 import com.squareup.javapoet.JavaFile;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ServiceCodeGeneratorTest {
 
-  private static FileDescriptorProto greeterFile() {
+  private static FileDescriptor greeterFile() {
     MethodDescriptorProto sayHello =
         MethodDescriptorProto.newBuilder()
             .setName("SayHello")
@@ -23,15 +26,20 @@ class ServiceCodeGeneratorTest {
             .build();
     ServiceDescriptorProto greeter =
         ServiceDescriptorProto.newBuilder().setName("Greeter").addMethod(sayHello).build();
-    return FileDescriptorProto.newBuilder()
-        .setName("helloworld.proto")
-        .setPackage("helloworld")
-        .setOptions(FileOptions.newBuilder().setJavaPackage("helloworld").setJavaMultipleFiles(true))
-        .addService(greeter)
-        .build();
+    FileDescriptorProto proto =
+        FileDescriptorProto.newBuilder()
+            .setName("helloworld.proto")
+            .setPackage("helloworld")
+            .setOptions(
+                FileOptions.newBuilder().setJavaPackage("helloworld").setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloRequest"))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloReply"))
+            .addService(greeter)
+            .build();
+    return TestDescriptors.link(proto);
   }
 
-  private static FileDescriptorProto routeGuideFile() {
+  private static FileDescriptor routeGuideFile() {
     MethodDescriptorProto listFeatures =
         MethodDescriptorProto.newBuilder()
             .setName("ListFeatures")
@@ -41,12 +49,17 @@ class ServiceCodeGeneratorTest {
             .build();
     ServiceDescriptorProto routeGuide =
         ServiceDescriptorProto.newBuilder().setName("RouteGuide").addMethod(listFeatures).build();
-    return FileDescriptorProto.newBuilder()
-        .setName("route_guide.proto")
-        .setPackage("routeguide")
-        .setOptions(FileOptions.newBuilder().setJavaPackage("routeguide").setJavaMultipleFiles(true))
-        .addService(routeGuide)
-        .build();
+    FileDescriptorProto proto =
+        FileDescriptorProto.newBuilder()
+            .setName("route_guide.proto")
+            .setPackage("routeguide")
+            .setOptions(
+                FileOptions.newBuilder().setJavaPackage("routeguide").setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("Rectangle"))
+            .addMessageType(DescriptorProto.newBuilder().setName("Feature"))
+            .addService(routeGuide)
+            .build();
+    return TestDescriptors.link(proto);
   }
 
   @Test
@@ -62,7 +75,9 @@ class ServiceCodeGeneratorTest {
 
     assertTrue(source.contains("package helloworld;"), source);
     assertTrue(source.contains("class GreeterBlockingGrpc"), source);
-    assertTrue(source.contains("class GreeterBlockingImplBase extends GreeterGrpc.GreeterImplBase"), source);
+    assertTrue(
+        source.contains("class GreeterBlockingImplBase extends GreeterGrpc.GreeterImplBase"),
+        source);
     assertTrue(
         source.contains(
             "public final void sayHello(HelloRequest request, StreamObserver<HelloReply> responseObserver)"),
@@ -73,10 +88,12 @@ class ServiceCodeGeneratorTest {
     assertTrue(source.contains("responseObserver.onError(e);"), source);
     assertTrue(source.contains("} catch (RuntimeException e) {"), source);
     assertTrue(
-        source.contains("responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
+        source.contains(
+            "responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
         source);
     assertTrue(
-        source.contains("public abstract HelloReply sayHello(HelloRequest request) throws StatusException;"),
+        source.contains(
+            "public abstract HelloReply sayHello(HelloRequest request) throws StatusException;"),
         source);
   }
 
@@ -109,13 +126,17 @@ class ServiceCodeGeneratorTest {
             .build();
     ServiceDescriptorProto routeGuide =
         ServiceDescriptorProto.newBuilder().setName("RouteGuide").addMethod(recordRoute).build();
-    FileDescriptorProto file =
+    FileDescriptorProto proto =
         FileDescriptorProto.newBuilder()
             .setName("route_guide.proto")
             .setPackage("routeguide")
-            .setOptions(FileOptions.newBuilder().setJavaPackage("routeguide").setJavaMultipleFiles(true))
+            .setOptions(
+                FileOptions.newBuilder().setJavaPackage("routeguide").setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("Point"))
+            .addMessageType(DescriptorProto.newBuilder().setName("RouteSummary"))
             .addService(routeGuide)
             .build();
+    FileDescriptor file = TestDescriptors.link(proto);
 
     String source = new ServiceCodeGenerator().generate(file).get(0).toString();
 
@@ -134,7 +155,8 @@ class ServiceCodeGeneratorTest {
     assertTrue(source.contains("responseObserver.onError(e);"), source);
     assertTrue(source.contains("} catch (RuntimeException e) {"), source);
     assertTrue(
-        source.contains("responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
+        source.contains(
+            "responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
         source);
     assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
     assertTrue(
@@ -167,13 +189,16 @@ class ServiceCodeGeneratorTest {
             .build();
     ServiceDescriptorProto routeGuide =
         ServiceDescriptorProto.newBuilder().setName("RouteGuide").addMethod(routeChat).build();
-    FileDescriptorProto file =
+    FileDescriptorProto proto =
         FileDescriptorProto.newBuilder()
             .setName("route_guide.proto")
             .setPackage("routeguide")
-            .setOptions(FileOptions.newBuilder().setJavaPackage("routeguide").setJavaMultipleFiles(true))
+            .setOptions(
+                FileOptions.newBuilder().setJavaPackage("routeguide").setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("RouteNote"))
             .addService(routeGuide)
             .build();
+    FileDescriptor file = TestDescriptors.link(proto);
 
     String source = new ServiceCodeGenerator().generate(file).get(0).toString();
 
@@ -213,10 +238,39 @@ class ServiceCodeGeneratorTest {
   }
 
   @Test
+  void generate_reservedWordMethodName_doesNotCrash() {
+    MethodDescriptorProto classMethod =
+        MethodDescriptorProto.newBuilder()
+            .setName("Class")
+            .setInputType(".helloworld.HelloRequest")
+            .setOutputType(".helloworld.HelloReply")
+            .build();
+    ServiceDescriptorProto greeter =
+        ServiceDescriptorProto.newBuilder().setName("Greeter").addMethod(classMethod).build();
+    FileDescriptorProto proto =
+        FileDescriptorProto.newBuilder()
+            .setName("helloworld.proto")
+            .setPackage("helloworld")
+            .setOptions(
+                FileOptions.newBuilder().setJavaPackage("helloworld").setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloRequest"))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloReply"))
+            .addService(greeter)
+            .build();
+    FileDescriptor file = TestDescriptors.link(proto);
+
+    String source = new ServiceCodeGenerator().generate(file).get(0).toString();
+
+    assertTrue(source.contains("class_(HelloRequest request)"), source);
+  }
+
+  @Test
   void generate_multipleServicesInOneFile_produceOneJavaFileEach() {
-    ServiceDescriptorProto serviceA = ServiceDescriptorProto.newBuilder().setName("ServiceA").build();
-    ServiceDescriptorProto serviceB = ServiceDescriptorProto.newBuilder().setName("ServiceB").build();
-    FileDescriptorProto file =
+    ServiceDescriptorProto serviceA =
+        ServiceDescriptorProto.newBuilder().setName("ServiceA").build();
+    ServiceDescriptorProto serviceB =
+        ServiceDescriptorProto.newBuilder().setName("ServiceB").build();
+    FileDescriptorProto proto =
         FileDescriptorProto.newBuilder()
             .setName("two.proto")
             .setPackage("two")
@@ -224,11 +278,99 @@ class ServiceCodeGeneratorTest {
             .addService(serviceA)
             .addService(serviceB)
             .build();
+    FileDescriptor file = TestDescriptors.link(proto);
 
     List<JavaFile> files = new ServiceCodeGenerator().generate(file);
 
     assertEquals(2, files.size());
-    assertTrue(files.get(0).toString().contains("class ServiceABlockingGrpc"), files.get(0).toString());
-    assertTrue(files.get(1).toString().contains("class ServiceBBlockingGrpc"), files.get(1).toString());
+    assertTrue(
+        files.get(0).toString().contains("class ServiceABlockingGrpc"), files.get(0).toString());
+    assertTrue(
+        files.get(1).toString().contains("class ServiceBBlockingGrpc"), files.get(1).toString());
+  }
+
+  @Test
+  void generate_resolvesCrossPackageMessage() {
+    FileDescriptorProto barProto =
+        FileDescriptorProto.newBuilder()
+            .setName("bar.proto")
+            .setPackage("foo.bar")
+            .setOptions(
+                FileOptions.newBuilder().setJavaPackage("foo.bar").setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("Req"))
+            .addMessageType(DescriptorProto.newBuilder().setName("Resp"))
+            .build();
+    FileDescriptor barFile = TestDescriptors.link(barProto);
+
+    MethodDescriptorProto doThing =
+        MethodDescriptorProto.newBuilder()
+            .setName("DoThing")
+            .setInputType(".foo.bar.Req")
+            .setOutputType(".foo.bar.Resp")
+            .build();
+    ServiceDescriptorProto fooService =
+        ServiceDescriptorProto.newBuilder().setName("FooService").addMethod(doThing).build();
+    FileDescriptorProto fooProto =
+        FileDescriptorProto.newBuilder()
+            .setName("foo.proto")
+            .setPackage("foo")
+            .addDependency("bar.proto")
+            .setOptions(FileOptions.newBuilder().setJavaPackage("foo").setJavaMultipleFiles(true))
+            .addService(fooService)
+            .build();
+    FileDescriptor fooFile = TestDescriptors.link(fooProto, barFile);
+
+    String source = new ServiceCodeGenerator().generate(fooFile).get(0).toString();
+
+    assertTrue(source.contains("import foo.bar.Req;"), source);
+    assertTrue(source.contains("import foo.bar.Resp;"), source);
+    assertTrue(
+        source.contains(
+            "public final void doThing(Req request, StreamObserver<Resp> responseObserver)"),
+        source);
+  }
+
+  @Test
+  void generate_throwsWhenMessageOwnFileHasMultipleFilesDisabled() {
+    FileDescriptorProto commonProto =
+        FileDescriptorProto.newBuilder()
+            .setName("common.proto")
+            .setPackage("helloworld")
+            .setOptions(
+                FileOptions.newBuilder()
+                    .setJavaPackage("helloworld.common")
+                    .setJavaMultipleFiles(false))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloRequest"))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloReply"))
+            .build();
+    FileDescriptor commonFile = TestDescriptors.link(commonProto);
+
+    MethodDescriptorProto sayHello =
+        MethodDescriptorProto.newBuilder()
+            .setName("SayHello")
+            .setInputType(".helloworld.HelloRequest")
+            .setOutputType(".helloworld.HelloReply")
+            .build();
+    ServiceDescriptorProto greeter =
+        ServiceDescriptorProto.newBuilder().setName("Greeter").addMethod(sayHello).build();
+    FileDescriptorProto serviceProto =
+        FileDescriptorProto.newBuilder()
+            .setName("service.proto")
+            .setPackage("helloworld")
+            .addDependency("common.proto")
+            .setOptions(
+                FileOptions.newBuilder()
+                    .setJavaPackage("helloworld.service")
+                    .setJavaMultipleFiles(true))
+            .addService(greeter)
+            .build();
+    FileDescriptor serviceFile = TestDescriptors.link(serviceProto, commonFile);
+
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> new ServiceCodeGenerator().generate(serviceFile));
+
+    assertTrue(e.getMessage().contains("common.proto"), e.getMessage());
   }
 }

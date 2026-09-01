@@ -1,8 +1,6 @@
 package grpcvt.codegen;
 
-import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
-import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
-import com.google.protobuf.DescriptorProtos.ServiceDescriptorProto;
+import com.google.protobuf.Descriptors;
 import com.squareup.javapoet.ClassName;
 import com.squareup.javapoet.FieldSpec;
 import com.squareup.javapoet.JavaFile;
@@ -20,7 +18,8 @@ public final class ServiceCodeGenerator {
   private static final ClassName STATUS_EXCEPTION = ClassName.get("io.grpc", "StatusException");
   private static final ClassName STREAM_OBSERVER = ClassName.get("io.grpc.stub", "StreamObserver");
   private static final ClassName ITERATOR = ClassName.get("java.util", "Iterator");
-  private static final ClassName BLOCKING_SERVER_CALL = ClassName.get("grpcvt.runtime", "BlockingServerCall");
+  private static final ClassName BLOCKING_SERVER_CALL =
+      ClassName.get("grpcvt.runtime", "BlockingServerCall");
   private static final ClassName THREAD = ClassName.get(Thread.class);
   private static final ClassName THREAD_FACTORY = ClassName.get("java.util.concurrent", "ThreadFactory");
   private static final ClassName REJECTED_EXECUTION_EXCEPTION =
@@ -28,27 +27,27 @@ public final class ServiceCodeGenerator {
   private static final ClassName BLOCKING_CALL_DISPATCHER =
       ClassName.get("grpcvt.runtime", "BlockingCallDispatcher");
 
-  public List<JavaFile> generate(FileDescriptorProto file) {
+  public List<JavaFile> generate(Descriptors.FileDescriptor file) {
     List<JavaFile> results = new ArrayList<>();
     String javaPackage = JavaNames.javaPackage(file);
-    for (ServiceDescriptorProto service : file.getServiceList()) {
+    for (Descriptors.ServiceDescriptor service : file.getServices()) {
       results.add(generateService(file, javaPackage, service));
     }
     return results;
   }
 
   private JavaFile generateService(
-      FileDescriptorProto file, String javaPackage, ServiceDescriptorProto service) {
+      Descriptors.FileDescriptor file, String javaPackage, Descriptors.ServiceDescriptor service) {
     String serviceName = service.getName();
     ClassName implBaseSuper = JavaNames.serviceImplBaseClassName(file, serviceName);
 
     List<MethodSpec> methods = new ArrayList<>();
-    for (MethodDescriptorProto method : service.getMethodList()) {
+    for (Descriptors.MethodDescriptor method : service.getMethods()) {
       String methodJavaName = JavaNames.methodJavaName(method.getName());
-      ClassName requestType = JavaNames.messageClassName(file, method.getInputType());
-      ClassName responseType = JavaNames.messageClassName(file, method.getOutputType());
-      boolean clientStreaming = method.getClientStreaming();
-      boolean serverStreaming = method.getServerStreaming();
+      ClassName requestType = JavaNames.messageClassName(method.getInputType());
+      ClassName responseType = JavaNames.messageClassName(method.getOutputType());
+      boolean clientStreaming = method.isClientStreaming();
+      boolean serverStreaming = method.isServerStreaming();
       if (clientStreaming && serverStreaming) {
         methods.add(bidiOverride(methodJavaName, requestType, responseType));
         methods.add(bidiAbstract(methodJavaName, requestType, responseType));
@@ -65,7 +64,7 @@ public final class ServiceCodeGenerator {
     }
 
     boolean needsDispatcher =
-        service.getMethodList().stream().anyMatch(MethodDescriptorProto::getClientStreaming);
+        service.getMethods().stream().anyMatch(Descriptors.MethodDescriptor::isClientStreaming);
 
     TypeSpec.Builder implBaseBuilder =
         TypeSpec.classBuilder(serviceName + "BlockingImplBase")
