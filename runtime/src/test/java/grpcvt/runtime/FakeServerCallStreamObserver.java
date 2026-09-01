@@ -10,6 +10,8 @@ final class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> 
   Throwable error;
   volatile boolean cancelled;
   RuntimeException throwOnNextException;
+  final List<Integer> requestCalls = new ArrayList<>();
+  int disableAutoRequestCallCount;
 
   @Override
   public void onNext(V value) {
@@ -52,7 +54,14 @@ final class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> 
   public void disableAutoInboundFlowControl() {}
 
   @Override
-  public void request(int count) {}
+  public void disableAutoRequest() {
+    disableAutoRequestCallCount++;
+  }
+
+  @Override
+  public void request(int count) {
+    requestCalls.add(count);
+  }
 
   @Override
   public void setMessageCompression(boolean enable) {}

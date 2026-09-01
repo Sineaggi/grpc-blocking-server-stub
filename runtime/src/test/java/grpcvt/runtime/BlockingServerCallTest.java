@@ -132,4 +132,62 @@ class BlockingServerCallTest {
     reader.join(2000);
     assertEquals("late", readValue.get());
   }
+
+  @Test
+  void constructor_disablesAutoRequestAndPrimesOneRequest() {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    new BlockingServerCall<String, String>(resp);
+    assertEquals(1, resp.disableAutoRequestCallCount);
+    assertEquals(List.of(1), resp.requestCalls);
+  }
+
+  @Test
+  void read_requestsOneMoreMessageAfterEachSuccessfulConsumption() throws Exception {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    resp.requestCalls.clear(); // isolate read()'s own request(1) calls from the constructor's primer
+
+    call.onNext("a");
+    call.read();
+    assertEquals(List.of(1), resp.requestCalls);
+
+    call.onNext("b");
+    call.read();
+    assertEquals(List.of(1, 1), resp.requestCalls);
+  }
+
+  @Test
+  void read_doesNotRequestAfterTerminalCompletion() throws Exception {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    resp.requestCalls.clear();
+
+    call.onCompleted();
+    assertNull(call.read()); // terminal, sticky
+    assertTrue(resp.requestCalls.isEmpty());
+  }
+
+  @Test
+  void read_doesNotRequestAfterTerminalError() throws Exception {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    resp.requestCalls.clear();
+
+    call.onError(Status.INTERNAL.asRuntimeException());
+    assertThrows(StatusException.class, call::read);
+    assertTrue(resp.requestCalls.isEmpty());
+  }
+
+  @Test
+  void hasNext_neverRequestsRegardlessOfCallCount() throws Exception {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    resp.requestCalls.clear();
+
+    call.onNext("a");
+    call.hasNext();
+    call.hasNext();
+    call.hasNext();
+    assertTrue(resp.requestCalls.isEmpty());
+  }
 }
