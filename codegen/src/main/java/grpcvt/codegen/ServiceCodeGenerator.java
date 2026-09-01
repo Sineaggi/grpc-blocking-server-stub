@@ -26,6 +26,9 @@ public final class ServiceCodeGenerator {
       ClassName.get("java.util.concurrent", "RejectedExecutionException");
   private static final ClassName BLOCKING_CALL_DISPATCHER =
       ClassName.get("grpcvt.runtime", "BlockingCallDispatcher");
+  private static final ClassName NOT_OVERRIDDEN_EXCEPTION =
+      ClassName.get("grpcvt.runtime", "NotOverriddenException");
+  private static final ClassName SERVER_CALLS = ClassName.get("io.grpc.stub", "ServerCalls");
 
   public List<JavaFile> generate(Descriptors.FileDescriptor file) {
     List<JavaFile> results = new ArrayList<>();
@@ -36,14 +39,20 @@ public final class ServiceCodeGenerator {
     return results;
   }
 
+  private static String methodDescriptorAccessor(String protoMethodName) {
+    return "get" + protoMethodName + "Method";
+  }
+
   private JavaFile generateService(
       Descriptors.FileDescriptor file, String javaPackage, Descriptors.ServiceDescriptor service) {
     String serviceName = service.getName();
     ClassName implBaseSuper = JavaNames.serviceImplBaseClassName(file, serviceName);
+    ClassName grpcClassName = implBaseSuper.enclosingClassName();
 
     List<MethodSpec> methods = new ArrayList<>();
     for (Descriptors.MethodDescriptor method : service.getMethods()) {
-      String methodJavaName = JavaNames.methodJavaName(method.getName());
+      String protoMethodName = method.getName();
+      String methodJavaName = JavaNames.methodJavaName(protoMethodName);
       ClassName requestType = JavaNames.messageClassName(method.getInputType());
       ClassName responseType = JavaNames.messageClassName(method.getOutputType());
       boolean clientStreaming = method.isClientStreaming();
@@ -58,7 +67,8 @@ public final class ServiceCodeGenerator {
         methods.add(serverStreamingOverride(methodJavaName, requestType, responseType));
         methods.add(serverStreamingAbstract(methodJavaName, requestType, responseType));
       } else {
-        methods.add(unaryOverride(methodJavaName, requestType, responseType));
+        methods.add(
+            unaryOverride(grpcClassName, protoMethodName, methodJavaName, requestType, responseType));
         methods.add(unaryAbstract(methodJavaName, requestType, responseType));
       }
     }
@@ -103,7 +113,12 @@ public final class ServiceCodeGenerator {
     return JavaFile.builder(javaPackage, wrapper).build();
   }
 
-  private MethodSpec unaryOverride(String name, TypeName requestType, TypeName responseType) {
+  private MethodSpec unaryOverride(
+      ClassName grpcClassName,
+      String protoMethodName,
+      String name,
+      TypeName requestType,
+      TypeName responseType) {
     return MethodSpec.methodBuilder(name)
         .addAnnotation(Override.class)
         .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
@@ -112,6 +127,13 @@ public final class ServiceCodeGenerator {
         .beginControlFlow("try")
         .addStatement("responseObserver.onNext($N(request))", name)
         .addStatement("responseObserver.onCompleted()")
+        .nextControlFlow("catch ($T e)", NOT_OVERRIDDEN_EXCEPTION)
+        .addStatement(
+            "$T.asyncUnimplementedUnaryCall($T."
+                + methodDescriptorAccessor(protoMethodName)
+                + "(), responseObserver)",
+            SERVER_CALLS,
+            grpcClassName)
         .nextControlFlow("catch ($T e)", STATUS_EXCEPTION)
         .addStatement("responseObserver.onError(e)")
         .nextControlFlow("catch ($T e)", RuntimeException.class)
@@ -122,10 +144,11 @@ public final class ServiceCodeGenerator {
 
   private MethodSpec unaryAbstract(String name, TypeName requestType, TypeName responseType) {
     return MethodSpec.methodBuilder(name)
-        .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+        .addModifiers(Modifier.PUBLIC)
         .returns(responseType)
         .addParameter(requestType, "request")
         .addException(STATUS_EXCEPTION)
+        .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
         .build();
   }
 

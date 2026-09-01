@@ -69,7 +69,7 @@ class ServiceCodeGeneratorTest {
   }
 
   @Test
-  void generate_unaryMethod_hasBlockingOverrideAndAbstractMethod() {
+  void generate_unaryMethod_hasBlockingOverrideAndDefaultMethod() {
     JavaFile file = new ServiceCodeGenerator().generate(greeterFile()).get(0);
     String source = file.toString();
 
@@ -84,6 +84,11 @@ class ServiceCodeGeneratorTest {
         source);
     assertTrue(source.contains("responseObserver.onNext(sayHello(request));"), source);
     assertTrue(source.contains("responseObserver.onCompleted();"), source);
+    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
+    assertTrue(
+        source.contains(
+            "ServerCalls.asyncUnimplementedUnaryCall(GreeterGrpc.getSayHelloMethod(), responseObserver);"),
+        source);
     assertTrue(source.contains("} catch (StatusException e) {"), source);
     assertTrue(source.contains("responseObserver.onError(e);"), source);
     assertTrue(source.contains("} catch (RuntimeException e) {"), source);
@@ -92,9 +97,10 @@ class ServiceCodeGeneratorTest {
             "responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
         source);
     assertTrue(
-        source.contains(
-            "public abstract HelloReply sayHello(HelloRequest request) throws StatusException;"),
+        source.contains("public HelloReply sayHello(HelloRequest request) throws StatusException {"),
         source);
+    assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
+    assertFalse(source.contains("abstract HelloReply sayHello"), source);
   }
 
   @Test
