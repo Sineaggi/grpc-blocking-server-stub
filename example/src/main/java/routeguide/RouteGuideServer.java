@@ -48,7 +48,7 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   }
 
   @Override
-  public RouteSummary recordRoute(grpcvt.runtime.BlockingServerCall<Point, RouteSummary> call)
+  public RouteSummary recordRoute(grpcvt.runtime.BlockingServerCall<Point, ?> call)
       throws StatusException {
     int pointCount = 0;
     Point previous = null;

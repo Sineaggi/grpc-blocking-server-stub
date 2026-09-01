@@ -8,6 +8,7 @@ import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.ParameterizedTypeName;
 import com.squareup.javapoet.TypeName;
 import com.squareup.javapoet.TypeSpec;
+import com.squareup.javapoet.WildcardTypeName;
 import java.util.ArrayList;
 import java.util.List;
 import javax.lang.model.element.Modifier;
@@ -254,7 +255,9 @@ public final class ServiceCodeGenerator {
   }
 
   private MethodSpec clientStreamingAbstract(String name, TypeName requestType, TypeName responseType) {
-    TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
+    TypeName callType =
+        ParameterizedTypeName.get(
+            BLOCKING_SERVER_CALL, requestType, WildcardTypeName.subtypeOf(TypeName.OBJECT));
     return MethodSpec.methodBuilder(name)
         .addModifiers(Modifier.PUBLIC)
         .returns(responseType)

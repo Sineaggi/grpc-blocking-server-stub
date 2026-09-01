@@ -202,8 +202,8 @@ class ServiceCodeGeneratorTest {
         source);
     assertTrue(
         source.contains(
-            "public RouteSummary recordRoute(BlockingServerCall<Point, RouteSummary> call) throws\n"
-                + "        StatusException {"),
+            "public RouteSummary recordRoute(BlockingServerCall<Point, ?> call) throws"
+                + " StatusException {"),
         source);
     assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
     assertFalse(source.contains("abstract RouteSummary recordRoute"), source);
