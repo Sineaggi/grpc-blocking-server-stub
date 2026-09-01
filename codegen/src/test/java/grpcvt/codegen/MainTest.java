@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
 import com.google.protobuf.DescriptorProtos.MethodDescriptorProto;
@@ -31,6 +32,8 @@ class MainTest {
         .setName("helloworld.proto")
         .setPackage("helloworld")
         .setOptions(FileOptions.newBuilder().setJavaPackage("helloworld").setJavaMultipleFiles(true))
+        .addMessageType(DescriptorProto.newBuilder().setName("HelloRequest"))
+        .addMessageType(DescriptorProto.newBuilder().setName("HelloReply"))
         .addService(greeter)
         .build();
   }
@@ -56,6 +59,56 @@ class MainTest {
         CodeGeneratorRequest.newBuilder().addFileToGenerate("missing.proto").build();
 
     assertThrows(IllegalArgumentException.class, () -> Main.buildResponse(request));
+  }
+
+  @Test
+  void buildResponse_resolvesMessageDeclaredInDependencyFile() {
+    FileDescriptorProto commonProto =
+        FileDescriptorProto.newBuilder()
+            .setName("common.proto")
+            .setPackage("helloworld")
+            .setOptions(
+                FileOptions.newBuilder()
+                    .setJavaPackage("helloworld.common")
+                    .setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloRequest"))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloReply"))
+            .build();
+    MethodDescriptorProto sayHello =
+        MethodDescriptorProto.newBuilder()
+            .setName("SayHello")
+            .setInputType(".helloworld.HelloRequest")
+            .setOutputType(".helloworld.HelloReply")
+            .build();
+    ServiceDescriptorProto greeter =
+        ServiceDescriptorProto.newBuilder().setName("Greeter").addMethod(sayHello).build();
+    FileDescriptorProto serviceProto =
+        FileDescriptorProto.newBuilder()
+            .setName("service.proto")
+            .setPackage("helloworld")
+            .addDependency("common.proto")
+            .setOptions(
+                FileOptions.newBuilder()
+                    .setJavaPackage("helloworld.service")
+                    .setJavaMultipleFiles(true))
+            .addService(greeter)
+            .build();
+    CodeGeneratorRequest request =
+        CodeGeneratorRequest.newBuilder()
+            .addFileToGenerate("service.proto")
+            .addProtoFile(commonProto)
+            .addProtoFile(serviceProto)
+            .build();
+
+    CodeGeneratorResponse response = Main.buildResponse(request);
+
+    assertEquals(1, response.getFileCount());
+    assertTrue(
+        response.getFile(0).getContent().contains("import helloworld.common.HelloRequest;"),
+        response.getFile(0).getContent());
+    assertTrue(
+        response.getFile(0).getContent().contains("import helloworld.common.HelloReply;"),
+        response.getFile(0).getContent());
   }
 
   @Test

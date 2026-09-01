@@ -1,6 +1,7 @@
 package grpcvt.codegen;
 
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
+import com.google.protobuf.Descriptors;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorRequest;
 import com.google.protobuf.compiler.PluginProtos.CodeGeneratorResponse;
 import com.squareup.javapoet.JavaFile;
@@ -26,9 +27,19 @@ public final class Main {
   }
 
   static CodeGeneratorResponse buildResponse(CodeGeneratorRequest request) {
-    Map<String, FileDescriptorProto> filesByName = new LinkedHashMap<>();
-    for (FileDescriptorProto file : request.getProtoFileList()) {
-      filesByName.put(file.getName(), file);
+    Map<String, Descriptors.FileDescriptor> filesByName = new LinkedHashMap<>();
+    for (FileDescriptorProto protoFile : request.getProtoFileList()) {
+      Descriptors.FileDescriptor[] dependencies =
+          protoFile.getDependencyList().stream()
+              .map(filesByName::get)
+              .toArray(Descriptors.FileDescriptor[]::new);
+      try {
+        filesByName.put(
+            protoFile.getName(), Descriptors.FileDescriptor.buildFrom(protoFile, dependencies));
+      } catch (Descriptors.DescriptorValidationException e) {
+        throw new IllegalArgumentException(
+            "Invalid proto file " + protoFile.getName() + ": " + e.getMessage(), e);
+      }
     }
 
     ServiceCodeGenerator generator = new ServiceCodeGenerator();
@@ -37,7 +48,7 @@ public final class Main {
             .setSupportedFeatures(CodeGeneratorResponse.Feature.FEATURE_PROTO3_OPTIONAL.getNumber());
 
     for (String toGenerate : request.getFileToGenerateList()) {
-      FileDescriptorProto file = filesByName.get(toGenerate);
+      Descriptors.FileDescriptor file = filesByName.get(toGenerate);
       if (file == null) {
         throw new IllegalArgumentException("Unknown file to generate: " + toGenerate);
       }

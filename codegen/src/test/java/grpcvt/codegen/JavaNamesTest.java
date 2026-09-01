@@ -3,28 +3,42 @@ package grpcvt.codegen;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FileOptions;
+import com.google.protobuf.Descriptors;
+import com.google.protobuf.Descriptors.FileDescriptor;
 import com.squareup.javapoet.ClassName;
 import org.junit.jupiter.api.Test;
 
 class JavaNamesTest {
 
-  private static FileDescriptorProto fileWithJavaPackage() {
-    return FileDescriptorProto.newBuilder()
-        .setName("helloworld.proto")
-        .setPackage("helloworld")
-        .setOptions(
-            FileOptions.newBuilder().setJavaPackage("org.example.helloworld").setJavaMultipleFiles(true))
-        .build();
+  private static FileDescriptor fileWithJavaPackage() {
+    FileDescriptorProto proto =
+        FileDescriptorProto.newBuilder()
+            .setName("helloworld.proto")
+            .setPackage("helloworld")
+            .setOptions(
+                FileOptions.newBuilder()
+                    .setJavaPackage("org.example.helloworld")
+                    .setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloRequest"))
+            .addMessageType(
+                DescriptorProto.newBuilder()
+                    .setName("Outer")
+                    .addNestedType(DescriptorProto.newBuilder().setName("Inner")))
+            .build();
+    return TestDescriptors.link(proto);
   }
 
-  private static FileDescriptorProto fileWithoutJavaPackage() {
-    return FileDescriptorProto.newBuilder()
-        .setName("helloworld.proto")
-        .setPackage("helloworld")
-        .setOptions(FileOptions.newBuilder().setJavaMultipleFiles(true))
-        .build();
+  private static FileDescriptor fileWithoutJavaPackage() {
+    FileDescriptorProto proto =
+        FileDescriptorProto.newBuilder()
+            .setName("helloworld.proto")
+            .setPackage("helloworld")
+            .setOptions(FileOptions.newBuilder().setJavaMultipleFiles(true))
+            .build();
+    return TestDescriptors.link(proto);
   }
 
   @Test
@@ -39,42 +53,59 @@ class JavaNamesTest {
 
   @Test
   void messageClassName_resolvesTopLevelMessage() {
-    ClassName name = JavaNames.messageClassName(fileWithJavaPackage(), ".helloworld.HelloRequest");
+    FileDescriptor file = fileWithJavaPackage();
+    ClassName name = JavaNames.messageClassName(file.findMessageTypeByName("HelloRequest"));
     assertEquals(ClassName.get("org.example.helloworld", "HelloRequest"), name);
   }
 
   @Test
   void messageClassName_throwsWhenMultipleFilesNotSet() {
-    FileDescriptorProto file =
+    FileDescriptorProto proto =
         FileDescriptorProto.newBuilder()
             .setName("helloworld.proto")
             .setPackage("helloworld")
             .setOptions(FileOptions.newBuilder().setJavaPackage("org.example.helloworld"))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloRequest"))
             .build();
+    FileDescriptor file = TestDescriptors.link(proto);
+
     assertThrows(
         IllegalArgumentException.class,
-        () -> JavaNames.messageClassName(file, ".helloworld.HelloRequest"));
+        () -> JavaNames.messageClassName(file.findMessageTypeByName("HelloRequest")));
   }
 
   @Test
-  void messageClassName_throwsForDifferentPackage() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> JavaNames.messageClassName(fileWithJavaPackage(), ".other.HelloRequest"));
+  void messageClassName_resolvesCrossPackageMessage() {
+    FileDescriptorProto barProto =
+        FileDescriptorProto.newBuilder()
+            .setName("bar.proto")
+            .setPackage("foo.bar")
+            .setOptions(
+                FileOptions.newBuilder().setJavaPackage("foo.bar").setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("Req"))
+            .build();
+    FileDescriptor barFile = TestDescriptors.link(barProto);
+
+    ClassName name = JavaNames.messageClassName(barFile.findMessageTypeByName("Req"));
+
+    assertEquals(ClassName.get("foo.bar", "Req"), name);
   }
 
   @Test
   void messageClassName_throwsForNestedType() {
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> JavaNames.messageClassName(fileWithJavaPackage(), ".helloworld.Outer.Inner"));
+    FileDescriptor file = fileWithJavaPackage();
+    Descriptors.Descriptor inner =
+        file.findMessageTypeByName("Outer").findNestedTypeByName("Inner");
+
+    assertThrows(IllegalArgumentException.class, () -> JavaNames.messageClassName(inner));
   }
 
   @Test
   void serviceImplBaseClassName_buildsNestedClassName() {
     ClassName name = JavaNames.serviceImplBaseClassName(fileWithJavaPackage(), "Greeter");
     assertEquals(
-        ClassName.get("org.example.helloworld", "GreeterGrpc").nestedClass("GreeterImplBase"), name);
+        ClassName.get("org.example.helloworld", "GreeterGrpc").nestedClass("GreeterImplBase"),
+        name);
   }
 
   @Test
