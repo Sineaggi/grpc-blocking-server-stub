@@ -1,6 +1,7 @@
 plugins {
     id("java")
     `maven-publish`
+    signing
 }
 
 tasks.named<JavaCompile>("compileJava") {
@@ -35,6 +36,8 @@ version =
         }
         .get()
 
+val isReleaseVersion = !version.toString().endsWith("SNAPSHOT")
+
 publishing {
     repositories {
         maven {
@@ -66,4 +69,25 @@ publishing {
             }
         }
     }
+}
+
+signing {
+    // The signing subkey's id/secret/passphrase, never the primary key. Absent on machines that
+    // just run test/build/publishToMavenLocal for a SNAPSHOT; only required (below) when
+    // actually publishing a real release.
+    val signingKeyId = providers.gradleProperty("signingKeyId").orNull
+    val signingKey = providers.gradleProperty("signingKey").orNull
+    val signingPassword = providers.gradleProperty("signingPassword").orNull
+    useInMemoryPgpKeys(signingKeyId, signingKey, signingPassword)
+
+    // Sign the whole (lazy) publications container, not a specific named publication -- this
+    // script runs before each module's own build.gradle.kts registers its "mavenJava"
+    // publication, so indexing a specific name here would fail with "publication not found".
+    sign(publishing.publications)
+
+    // Not gradle.taskGraph.hasTask(...) -- Isolated Projects forbids a project from inspecting
+    // tasks created by other projects in the task graph. isReleaseVersion alone is also what we
+    // actually want: publishToMavenLocal on a real release version should sign too, so signatures
+    // can be rehearsed locally before ever publishing for real.
+    setRequired(isReleaseVersion)
 }
