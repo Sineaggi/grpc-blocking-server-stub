@@ -68,6 +68,7 @@ tasks.named<JavaCompile>("compileJava") {
 publishing {
     publications {
         create<MavenPublication>("mavenJava") {
+            artifactId = "grpc-bss-codegen"
             // Just the fat jar -- no separate "thin" jar, and no dependency list in the POM,
             // since protobuf-java and javapoet are already merged into this artifact.
             artifact(fatJar) {

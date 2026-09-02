@@ -40,6 +40,7 @@ tasks.named<Jar>("jar") {
 publishing {
     publications {
         create<MavenPublication>("mavenJava") {
+            artifactId = "grpc-bss-runtime"
             from(components["java"])
             pom {
                 name.set("grpc-blocking-server-stub-runtime")
