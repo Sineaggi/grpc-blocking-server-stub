@@ -36,9 +36,10 @@ val fatJar =
         manifest {
             attributes["Main-Class"] = application.mainClass.get()
         }
-        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-        from(sourceSets.main.get().output)
-        from(configurations.runtimeClasspath.map { rc -> rc.map { if (it.isDirectory) it else zipTree(it) } })
+        from(sourceSets.main.map { it.output })
+        from(configurations.runtimeClasspath.map { rc -> rc.map { if (it.isDirectory) it else zipTree(it) } }) {
+            exclude("META-INF/MANIFEST.MF", "META-INF/maven/**")
+        }
     }
 
 testing {
