@@ -22,3 +22,7 @@ java {
         languageVersion = JavaLanguageVersion.of(21)
     }
 }
+
+tasks.named<JavaCompile>("compileJava") {
+    options.release.set(8)
+}

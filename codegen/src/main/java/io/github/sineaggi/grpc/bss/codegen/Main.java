@@ -14,8 +14,7 @@ public final class Main {
   private Main() {}
 
   public static void main(String[] args) throws IOException {
-    byte[] input = System.in.readAllBytes();
-    CodeGeneratorRequest request = CodeGeneratorRequest.parseFrom(input);
+    CodeGeneratorRequest request = CodeGeneratorRequest.parseFrom(System.in);
     CodeGeneratorResponse response;
     try {
       response = buildResponse(request);

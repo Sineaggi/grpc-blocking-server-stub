@@ -2,19 +2,24 @@ package io.github.sineaggi.grpc.bss.codegen;
 
 import com.google.protobuf.Descriptors;
 import com.squareup.javapoet.ClassName;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 
 final class JavaNames {
 
   private static final Set<String> RESERVED =
-      Set.of(
-          "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class",
-          "const", "continue", "default", "do", "double", "else", "enum", "extends", "final",
-          "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
-          "interface", "long", "native", "new", "package", "private", "protected", "public",
-          "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
-          "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false",
-          "null");
+      Collections.unmodifiableSet(
+          new HashSet<>(
+              Arrays.asList(
+                  "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char",
+                  "class", "const", "continue", "default", "do", "double", "else", "enum",
+                  "extends", "final", "finally", "float", "for", "goto", "if", "implements",
+                  "import", "instanceof", "int", "interface", "long", "native", "new", "package",
+                  "private", "protected", "public", "return", "short", "static", "strictfp",
+                  "super", "switch", "synchronized", "this", "throw", "throws", "transient",
+                  "try", "void", "volatile", "while", "true", "false", "null")));
 
   private JavaNames() {}
 
