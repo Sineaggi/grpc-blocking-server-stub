@@ -60,31 +60,11 @@ version =
 
 val isReleaseVersion = !version.toString().endsWith("SNAPSHOT")
 
+// No publishing.repositories block here anymore -- nmcp (configured in settings.gradle.kts)
+// uploads directly via the Central Portal API instead of maven-publish PUTting to a repository.
+// It stages whatever's already on each project's existing MavenPublication (built below), so
+// everything else in this file -- the publication, its POM, and the signing setup -- is unchanged.
 publishing {
-    repositories {
-        maven {
-            name = "centralSnapshots"
-            url = uri("https://central.sonatype.com/repository/maven-snapshots/")
-            credentials {
-                username = providers.gradleProperty("centralSnapshotsUsername").orNull
-                password = providers.gradleProperty("centralSnapshotsPassword").orNull
-            }
-        }
-        maven {
-            // The OSSRH-staging-compatible endpoint for real (non-SNAPSHOT) releases -- a
-            // different Sonatype service than centralSnapshots above. Same Central Portal user
-            // token value works for both; it just needs entering under this repo's own
-            // centralReleasesUsername/centralReleasesPassword property names too. Publishing here
-            // only stages the release -- actually making it live still requires a separate manual
-            // step (either the Central Portal UI, or its upload API) for the first release.
-            name = "centralReleases"
-            url = uri("https://ossrh-staging-api.central.sonatype.com/service/local/staging/deploy/maven2/")
-            credentials {
-                username = providers.gradleProperty("centralReleasesUsername").orNull
-                password = providers.gradleProperty("centralReleasesPassword").orNull
-            }
-        }
-    }
     publications {
         withType<MavenPublication>().configureEach {
             artifact(sourcesJar)
