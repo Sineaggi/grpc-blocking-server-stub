@@ -1,4 +1,4 @@
-# grpc-bss
+# grpc-blocking-server-stub
 
 **Blocking server stubs for [gRPC Java](https://github.com/grpc/grpc-java), generated for
 [virtual threads](https://openjdk.org/jeps/444).**
