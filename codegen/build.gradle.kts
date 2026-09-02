@@ -12,7 +12,7 @@ dependencies {
 }
 
 application {
-    mainClass.set("io.github.sineaggi.grpc.bss.codegen.Main")
+    mainClass = "io.github.sineaggi.grpc.bss.codegen.Main"
     applicationName = "protoc-gen-grpc-bss"
 }
 
@@ -34,7 +34,7 @@ artifacts {
 // `#!/bin/sh` doing the same on Unix) at generate time, so this needs no OS-specific packaging.
 val fatJar =
     tasks.register<Jar>("fatJar") {
-        archiveClassifier.set("all")
+        archiveClassifier = "all"
         manifest {
             attributes["Main-Class"] = application.mainClass.get()
             attributes["Implementation-Title"] = application.applicationName
@@ -62,12 +62,12 @@ java {
 }
 
 tasks.named<JavaCompile>("compileJava") {
-    options.release.set(8)
+    options.release = 8
 }
 
 publishing {
     publications {
-        create<MavenPublication>("mavenJava") {
+        register<MavenPublication>("mavenJava") {
             artifactId = "grpc-bss-codegen"
             // Just the fat jar -- no separate "thin" jar, and no dependency list in the POM,
             // since protobuf-java and javapoet are already merged into this artifact.
@@ -77,26 +77,26 @@ publishing {
                 classifier = null
             }
             pom {
-                name.set("protoc-gen-grpc-bss")
-                description.set(
+                name = "protoc-gen-grpc-bss"
+                description =
                     "protoc plugin generating blocking gRPC server stubs, run standalone via " +
-                        "\"java -jar\".")
-                url.set("https://github.com/Sineaggi/grpc-blocking-server-stub")
+                        "\"java -jar\"."
+                url = "https://github.com/Sineaggi/grpc-blocking-server-stub"
                 licenses {
                     license {
-                        name.set("Apache-2.0")
-                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                        name = "Apache-2.0"
+                        url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
                     }
                 }
                 developers {
                     developer {
-                        name.set("Clayton Walker")
+                        name = "Clayton Walker"
                     }
                 }
                 scm {
-                    connection.set("scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git")
-                    developerConnection.set("scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git")
-                    url.set("https://github.com/Sineaggi/grpc-blocking-server-stub")
+                    connection = "scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git"
+                    developerConnection = "scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git"
+                    url = "https://github.com/Sineaggi/grpc-blocking-server-stub"
                 }
             }
         }

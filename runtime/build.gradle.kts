@@ -26,7 +26,7 @@ java {
 }
 
 tasks.named<JavaCompile>("compileJava") {
-    options.release.set(8)
+    options.release = 8
 }
 
 tasks.named<Jar>("jar") {
@@ -39,30 +39,30 @@ tasks.named<Jar>("jar") {
 
 publishing {
     publications {
-        create<MavenPublication>("mavenJava") {
+        register<MavenPublication>("mavenJava") {
             artifactId = "grpc-bss-runtime"
             from(components["java"])
             pom {
-                name.set("grpc-blocking-server-stub-runtime")
-                description.set(
+                name = "grpc-blocking-server-stub-runtime"
+                description =
                     "Runtime support for generated blocking gRPC server stubs (BlockingServerCall, " +
-                        "BlockingResponseWriter, BlockingCallDispatcher).")
-                url.set("https://github.com/Sineaggi/grpc-blocking-server-stub")
+                        "BlockingResponseWriter, BlockingCallDispatcher)."
+                url = "https://github.com/Sineaggi/grpc-blocking-server-stub"
                 licenses {
                     license {
-                        name.set("Apache-2.0")
-                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                        name = "Apache-2.0"
+                        url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
                     }
                 }
                 developers {
                     developer {
-                        name.set("Clayton Walker")
+                        name = "Clayton Walker"
                     }
                 }
                 scm {
-                    connection.set("scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git")
-                    developerConnection.set("scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git")
-                    url.set("https://github.com/Sineaggi/grpc-blocking-server-stub")
+                    connection = "scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git"
+                    developerConnection = "scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git"
+                    url = "https://github.com/Sineaggi/grpc-blocking-server-stub"
                 }
             }
         }
