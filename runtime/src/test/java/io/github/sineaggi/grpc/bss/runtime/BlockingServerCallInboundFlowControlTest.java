@@ -25,10 +25,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Real-grpc regression test for the inbound flow-control thread leak fixed by switching
- * BlockingServerCall to disableAutoRequest() + request(1)-per-read. See
- * docs/superpowers/specs/2026-09-01-grpc-vt-runtime-flow-control-fix-design.md. The fake test
- * double used elsewhere in this package doesn't model transport-level auto flow control, so it
- * can't catch this class of bug -- this test uses a real in-process grpc-java server/channel.
+ * BlockingServerCall to disableAutoRequest() + request(1)-per-read. The fake test double used
+ * elsewhere in this package doesn't model transport-level auto flow control, so it can't catch
+ * this class of bug -- this test uses a real in-process grpc-java server/channel.
  */
 class BlockingServerCallInboundFlowControlTest {
 
