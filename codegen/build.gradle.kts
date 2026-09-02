@@ -32,6 +32,8 @@ artifacts {
 // `#!/bin/sh` doing the same on Unix) at generate time, so this needs no OS-specific packaging.
 val fatJar =
     tasks.register<Jar>("fatJar") {
+        group = "TODO"
+        description = "TODO"
         archiveClassifier = "all"
         manifest {
             attributes["Main-Class"] = application.mainClass.get()
@@ -46,7 +48,7 @@ val fatJar =
 
 publishing {
     publications {
-        register<MavenPublication>("mavenJava") {
+        register<MavenPublication>("maven") {
             artifactId = "grpc-bss-codegen"
             // Just the fat jar -- no separate "thin" jar, and no dependency list in the POM,
             // since protobuf-java and javapoet are already merged into this artifact.

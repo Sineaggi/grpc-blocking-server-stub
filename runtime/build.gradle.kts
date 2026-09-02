@@ -18,7 +18,7 @@ tasks.named<Jar>("jar") {
 
 publishing {
     publications {
-        register<MavenPublication>("mavenJava") {
+        register<MavenPublication>("maven") {
             artifactId = "grpc-bss-runtime"
             from(components["java"])
             pom {
