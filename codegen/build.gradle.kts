@@ -1,9 +1,10 @@
 plugins {
     application
+    `maven-publish`
 }
 
 group = "io.github.sineaggi.grpc.bss"
-version = "0.1.0"
+version = "0.1.0-SNAPSHOT"
 
 dependencies {
     implementation(libs.protobuf.java)
@@ -62,4 +63,48 @@ java {
 
 tasks.named<JavaCompile>("compileJava") {
     options.release.set(8)
+}
+
+publishing {
+    publications {
+        create<MavenPublication>("mavenJava") {
+            // Just the fat jar -- no separate "thin" jar, and no dependency list in the POM,
+            // since protobuf-java and javapoet are already merged into this artifact.
+            artifact(fatJar) {
+                // Published as the classifier-less main artifact -- there's no separate thin jar
+                // to disambiguate from, so a bare group:artifact:version coordinate resolves it.
+                classifier = null
+            }
+            pom {
+                name.set("protoc-gen-grpc-bss")
+                description.set(
+                    "protoc plugin generating blocking gRPC server stubs, run standalone via " +
+                        "\"java -jar\".")
+                url.set("https://github.com/Sineaggi/grpc-blocking-server-stub")
+                licenses {
+                    license {
+                        name.set("Apache-2.0")
+                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                    }
+                }
+                developers {
+                    developer {
+                        name.set("Clayton Walker")
+                    }
+                }
+                scm {
+                    connection.set("scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git")
+                    developerConnection.set("scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git")
+                    url.set("https://github.com/Sineaggi/grpc-blocking-server-stub")
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = "centralSnapshots"
+            url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+            credentials(PasswordCredentials::class)
+        }
+    }
 }
