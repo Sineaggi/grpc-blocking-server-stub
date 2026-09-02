@@ -3,6 +3,7 @@ plugins {
 }
 
 group = "io.github.sineaggi.grpc.bss"
+version = "0.1.0"
 
 dependencies {
     implementation(libs.protobuf.java)
@@ -35,6 +36,9 @@ val fatJar =
         archiveClassifier.set("all")
         manifest {
             attributes["Main-Class"] = application.mainClass.get()
+            attributes["Implementation-Title"] = application.applicationName
+            attributes["Implementation-Version"] = project.version.toString()
+            attributes["Implementation-Vendor"] = "Clayton Walker"
         }
         from(sourceSets.main.map { it.output })
         from(configurations.runtimeClasspath.map { rc -> rc.map { if (it.isDirectory) it else zipTree(it) } }) {

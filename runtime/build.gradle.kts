@@ -3,6 +3,7 @@ plugins {
 }
 
 group = "io.github.sineaggi.grpc.bss"
+version = "0.1.0"
 
 dependencies {
     api(libs.grpc.stub)
@@ -25,4 +26,12 @@ java {
 
 tasks.named<JavaCompile>("compileJava") {
     options.release.set(8)
+}
+
+tasks.named<Jar>("jar") {
+    manifest {
+        attributes["Implementation-Title"] = project.name
+        attributes["Implementation-Version"] = project.version.toString()
+        attributes["Implementation-Vendor"] = "Clayton Walker"
+    }
 }

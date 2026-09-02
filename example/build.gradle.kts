@@ -4,6 +4,7 @@ plugins {
 }
 
 group = "io.github.sineaggi.grpc.bss"
+version = "0.1.0"
 
 dependencies {
     implementation(libs.protobuf.java)
