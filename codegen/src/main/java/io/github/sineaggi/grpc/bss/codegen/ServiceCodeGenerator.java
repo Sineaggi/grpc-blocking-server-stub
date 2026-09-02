@@ -21,7 +21,6 @@ public final class ServiceCodeGenerator {
   private static final ClassName ITERATOR = ClassName.get("java.util", "Iterator");
   private static final ClassName BLOCKING_SERVER_CALL =
       ClassName.get("io.github.sineaggi.grpc.bss.runtime", "BlockingServerCall");
-  private static final ClassName THREAD = ClassName.get(Thread.class);
   private static final ClassName THREAD_FACTORY = ClassName.get("java.util.concurrent", "ThreadFactory");
   private static final ClassName REJECTED_EXECUTION_EXCEPTION =
       ClassName.get("java.util.concurrent", "RejectedExecutionException");
@@ -95,11 +94,6 @@ public final class ServiceCodeGenerator {
           .addField(
               FieldSpec.builder(
                       BLOCKING_CALL_DISPATCHER, "dispatcher", Modifier.PRIVATE, Modifier.FINAL)
-                  .build())
-          .addMethod(
-              MethodSpec.constructorBuilder()
-                  .addModifiers(Modifier.PROTECTED)
-                  .addStatement("this($T.ofVirtual().factory())", THREAD)
                   .build())
           .addMethod(
               MethodSpec.constructorBuilder()

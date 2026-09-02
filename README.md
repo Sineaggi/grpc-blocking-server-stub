@@ -9,8 +9,9 @@ gRPC's generated Java server code comes in two flavors: an `ImplBase` you overri
 `protoc` plugin that generates a second `*BlockingImplBase` per service, where every RPC — unary,
 server-streaming, client-streaming, and bidi — is a plain, synchronous, exception-throwing Java method
 that reads and returns values directly, with no `StreamObserver` in sight. Each blocking method body
-runs on its own thread (a virtual thread by default), so writing straightforward, sequential server
-code no longer costs you a platform thread per in-flight call.
+runs on its own thread, created by a `ThreadFactory` you supply to the base class's constructor —
+pass `Thread.ofVirtual().factory()` and writing straightforward, sequential server code no longer
+costs you a platform thread per in-flight call.
 
 ## Why
 
@@ -37,6 +38,10 @@ service RouteGuide {
 
 ```java
 public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
+
+  public RouteGuideServer() {
+    super(Thread.ofVirtual().factory()); // every *BlockingImplBase requires an explicit ThreadFactory
+  }
 
   // Unary: take the request, return the response.
   @Override
@@ -93,9 +98,9 @@ write on the same call.
     client-streaming and bidi overrides.
   - `BlockingResponseWriter<RespT>` — the write-only handle passed to the server-streaming writer
     overload.
-  - `BlockingCallDispatcher` — runs each client-streaming/bidi call on a thread from a pluggable
-    `ThreadFactory` (a virtual-thread-per-call factory by default), keeping the request-handling thread
-    free while the blocking implementation runs.
+  - `BlockingCallDispatcher` — runs each client-streaming/bidi call on a thread from the `ThreadFactory`
+    passed to the generated base class's constructor (typically a virtual-thread-per-call factory),
+    keeping the request-handling thread free while the blocking implementation runs.
   - `NotOverriddenException` — a stack-trace-free singleton sentinel used internally to detect an
     unoverridden method and fall back to `UNIMPLEMENTED`.
 - **`example`** — the classic gRPC `route_guide` service implemented against the generated blocking

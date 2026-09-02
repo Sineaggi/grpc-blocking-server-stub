@@ -23,7 +23,12 @@ import org.junit.jupiter.api.Test;
 class UnimplementedMethodEndToEndTest {
 
   private static final class EmptyRouteGuideServer
-      extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {}
+      extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
+
+    EmptyRouteGuideServer() {
+      super(Thread.ofVirtual().factory());
+    }
+  }
 
   private Server server;
   private ManagedChannel channel;

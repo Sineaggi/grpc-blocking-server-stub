@@ -208,8 +208,8 @@ class ServiceCodeGeneratorTest {
     assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
     assertFalse(source.contains("abstract RouteSummary recordRoute"), source);
     assertTrue(source.contains("private final BlockingCallDispatcher dispatcher;"), source);
-    assertTrue(source.contains("protected RouteGuideBlockingImplBase() {"), source);
-    assertTrue(source.contains("this(Thread.ofVirtual().factory());"), source);
+    assertFalse(source.contains("protected RouteGuideBlockingImplBase() {"), source);
+    assertFalse(source.contains("Thread.ofVirtual()"), source);
     assertTrue(
         source.contains("protected RouteGuideBlockingImplBase(ThreadFactory threadFactory) {"), source);
     assertTrue(
