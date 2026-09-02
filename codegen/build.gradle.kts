@@ -1,10 +1,8 @@
 plugins {
     application
-    `maven-publish`
+    id("grpcbss.java-conventions")
+    id("grpcbss.publish-conventions")
 }
-
-group = "io.github.sineaggi.grpc.bss"
-version = "0.1.0-SNAPSHOT"
 
 dependencies {
     implementation(libs.protobuf.java)
@@ -39,31 +37,12 @@ val fatJar =
             attributes["Main-Class"] = application.mainClass.get()
             attributes["Implementation-Title"] = application.applicationName
             attributes["Implementation-Version"] = project.version.toString()
-            attributes["Implementation-Vendor"] = "Clayton Walker"
         }
         from(sourceSets.main.map { it.output })
         from(configurations.runtimeClasspath.map { rc -> rc.map { if (it.isDirectory) it else zipTree(it) } }) {
             exclude("META-INF/MANIFEST.MF", "META-INF/maven/**")
         }
     }
-
-testing {
-    suites {
-        val test = named<JvmTestSuite>("test") {
-            useJUnitJupiter("6.0.1")
-        }
-    }
-}
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-}
-
-tasks.named<JavaCompile>("compileJava") {
-    options.release = 8
-}
 
 publishing {
     publications {
@@ -81,31 +60,7 @@ publishing {
                 description =
                     "protoc plugin generating blocking gRPC server stubs, run standalone via " +
                         "\"java -jar\"."
-                url = "https://github.com/Sineaggi/grpc-blocking-server-stub"
-                licenses {
-                    license {
-                        name = "Apache-2.0"
-                        url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
-                    }
-                }
-                developers {
-                    developer {
-                        name = "Clayton Walker"
-                    }
-                }
-                scm {
-                    connection = "scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git"
-                    developerConnection = "scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git"
-                    url = "https://github.com/Sineaggi/grpc-blocking-server-stub"
-                }
             }
-        }
-    }
-    repositories {
-        maven {
-            name = "centralSnapshots"
-            url = uri("https://central.sonatype.com/repository/maven-snapshots/")
-            credentials(PasswordCredentials::class)
         }
     }
 }
