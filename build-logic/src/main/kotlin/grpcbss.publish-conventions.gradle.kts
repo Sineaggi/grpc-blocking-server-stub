@@ -8,6 +8,28 @@ tasks.named<JavaCompile>("compileJava") {
     options.release = 8
 }
 
+// Central requires a sources and a javadoc jar alongside every published artifact.
+//
+// Deliberately not JavaPluginExtension.withSourcesJar()/withJavadocJar() -- confirmed by
+// bisecting (same technique as the credentials(Class) bug) that those specific methods break
+// Isolated Projects the same way: build succeeds with -Dorg.gradle.isolated-projects=false, fails
+// without it, and reverting just this pair of calls (while leaving everything else, including
+// codegen's tasks.named("sourcesJar")/("javadocJar") references, untouched) fixes it. Apparently
+// another core Gradle API not yet audited for Isolated Projects compatibility. Built manually and
+// attached generically to every MavenPublication below instead, which works uniformly for both
+// runtime's from(components["java"]) publication and codegen's manual fat-jar-only one.
+val sourcesJar =
+    tasks.register<Jar>("sourcesJar") {
+        archiveClassifier = "sources"
+        from(sourceSets.main.map { it.allSource })
+    }
+
+val javadocJar =
+    tasks.register<Jar>("javadocJar") {
+        archiveClassifier = "javadoc"
+        from(tasks.named("javadoc"))
+    }
+
 tasks.withType<Jar>().configureEach {
     manifest {
         attributes["Implementation-Vendor"] = "Clayton Walker"
@@ -65,6 +87,8 @@ publishing {
     }
     publications {
         withType<MavenPublication>().configureEach {
+            artifact(sourcesJar)
+            artifact(javadocJar)
             pom {
                 url = "https://github.com/Sineaggi/grpc-blocking-server-stub"
                 licenses {
