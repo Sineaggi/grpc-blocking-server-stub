@@ -78,8 +78,12 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
 No RPC method is required to be overridden — leaving one alone doesn't break compilation. It falls back
 to a runtime `UNIMPLEMENTED` status at call time, delegating to grpc-java's own
 `ServerCalls.asyncUnimplementedUnaryCall`, so the message text matches what upstream grpc-java produces
-for an unimplemented method. Throwing a `StatusException` from any override maps straight to that
-status on the wire; any other unchecked exception is reported as `INTERNAL`.
+for an unimplemented method. Every RPC shape maps exceptions from the override the same way:
+`StatusException`/`StatusRuntimeException` pass through unchanged, so their original status (and any
+trailers) survive intact; a `CancellationException` (e.g. from a cancelled `StructuredTaskScope`) maps
+to `Status.CANCELLED`; and any other unchecked exception maps through `Status.fromThrowable(e)` — which
+falls back to `Status.UNKNOWN` with the exception as its cause, not a hardcoded `Status.INTERNAL` — so a
+downstream `ServerInterceptor` can still remap it to something more specific.
 
 For the client-streaming case, `BlockingServerCall<Point, ?>`'s response-type generic is deliberately
 erased to `?` (the same convention grpc-java's own blocking client stubs use for the unused half of a
@@ -98,9 +102,13 @@ write on the same call.
     client-streaming and bidi overrides.
   - `BlockingResponseWriter<RespT>` — the write-only handle passed to the server-streaming writer
     overload.
-  - `BlockingCallDispatcher` — runs each client-streaming/bidi call on a thread from the `ThreadFactory`
-    passed to the generated base class's constructor (typically a virtual-thread-per-call factory),
-    keeping the request-handling thread free while the blocking implementation runs.
+  - `BlockingCallDispatcher` — runs every RPC's blocking method body on a thread from the
+    `ThreadFactory` passed to the generated base class's constructor (typically a
+    virtual-thread-per-call factory), keeping the request-handling thread free while the blocking
+    implementation runs. It propagates the calling thread's grpc `Context` onto that thread, and
+    bridges the RPC's cancellation to a real `Thread.interrupt()` on it — so a handler blocked in an
+    interruptible call (I/O, `Thread.sleep`, etc.) is actually pre-empted when the client cancels,
+    not just left to run to completion.
   - `NotOverriddenException` — a stack-trace-free singleton sentinel used internally to detect an
     unoverridden method and fall back to `UNIMPLEMENTED`.
 - **`example`** — the classic gRPC `route_guide` service implemented against the generated blocking

@@ -137,8 +137,23 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "ServerCalls.asyncUnimplementedUnaryCall(RouteGuideGrpc.getListFeaturesMethod(), responseObserver);"),
         source);
+    assertTrue(source.contains("} catch (CancellationException e) {"), source);
+    assertTrue(
+        source.contains(
+            "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
+        source);
     assertTrue(source.contains("} catch (StatusException e) {"), source);
+    assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
     assertTrue(source.contains("} catch (RuntimeException e) {"), source);
+    assertTrue(
+        source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
+        source);
+    assertFalse(source.contains("Status.INTERNAL"), source);
+    assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
+    assertTrue(
+        source.contains(
+            "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
+        source);
   }
 
   @Test
@@ -274,17 +289,29 @@ class ServiceCodeGeneratorTest {
     assertTrue(source.contains("dispatcher.dispatch(() -> {"), source);
     assertTrue(source.contains("routeChat(call);"), source);
     assertTrue(source.contains("responseObserver.onCompleted();"), source);
+    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
+    assertTrue(
+        source.contains(
+            "ServerCalls.asyncUnimplementedUnaryCall(RouteGuideGrpc.getRouteChatMethod(), responseObserver);"),
+        source);
+    assertTrue(source.contains("} catch (CancellationException e) {"), source);
+    assertTrue(
+        source.contains(
+            "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
+        source);
+    assertTrue(source.contains("} catch (StatusException e) {"), source);
+    assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
+    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
+    assertTrue(
+        source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
+        source);
+    assertFalse(source.contains("Status.INTERNAL"), source);
     assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
     assertTrue(
         source.contains(
             "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
         source);
     assertTrue(source.contains("return call;"), source);
-    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
-    assertTrue(
-        source.contains(
-            "ServerCalls.asyncUnimplementedUnaryCall(RouteGuideGrpc.getRouteChatMethod(), responseObserver);"),
-        source);
     assertTrue(
         source.contains(
             "public void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws StatusException {"),
