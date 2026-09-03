@@ -4,12 +4,15 @@ import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 
 public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<ReqT> {
 
   private final ServerCallStreamObserver<RespT> responseObserver;
   private final BlockingResponseWriter<RespT> writer;
-  private final Object lock = new Object();
+  private final ReentrantLock lock = new ReentrantLock();
+  private final Condition slotChanged = lock.newCondition();
   private Slot<ReqT> slot;
 
   public BlockingServerCall(StreamObserver<RespT> responseObserver) {
@@ -60,38 +63,47 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
   }
 
   private void publish(Slot<ReqT> newSlot) {
-    synchronized (lock) {
+    lock.lock();
+    try {
       while (slot != null) {
         try {
-          lock.wait();
+          slotChanged.await();
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
           throw new IllegalStateException("Interrupted while delivering message", e);
         }
       }
       slot = newSlot;
-      lock.notifyAll();
+      slotChanged.signalAll();
+    } finally {
+      lock.unlock();
     }
   }
 
   private Slot<ReqT> awaitSlot() throws StatusException {
-    synchronized (lock) {
+    lock.lock();
+    try {
       while (slot == null) {
         try {
-          lock.wait();
+          slotChanged.await();
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
           throw Status.CANCELLED.withCause(e).asException();
         }
       }
       return slot;
+    } finally {
+      lock.unlock();
     }
   }
 
   private void consumeSlot() {
-    synchronized (lock) {
+    lock.lock();
+    try {
       slot = null;
-      lock.notifyAll();
+      slotChanged.signalAll();
+    } finally {
+      lock.unlock();
     }
   }
 
