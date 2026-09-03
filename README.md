@@ -83,7 +83,11 @@ for an unimplemented method. Every RPC shape maps exceptions from the override t
 trailers) survive intact; a `CancellationException` (e.g. from a cancelled `StructuredTaskScope`) maps
 to `Status.CANCELLED`; and any other unchecked exception maps through `Status.fromThrowable(e)` — which
 falls back to `Status.UNKNOWN` with the exception as its cause, not a hardcoded `Status.INTERNAL` — so a
-downstream `ServerInterceptor` can still remap it to something more specific.
+downstream `ServerInterceptor` can still remap it to something more specific. An `Error` gets the same
+`Status.UNKNOWN` treatment, then is rethrown rather than swallowed — dispatching onto its own thread steps
+outside grpc-java's own safety net around invoking a service method (which is what normally turns an
+escaped `Error` into a real status instead of a hung RPC), so this restores that guarantee at the
+dispatch boundary instead, the same "report, then rethrow" pattern grpc-java's own internals use.
 
 Every override method's `throws` clause also permits `InterruptedException`, for the same reason as
 `CancellationException`: it's caught and mapped to `Status.CANCELLED` too. This means you don't have to

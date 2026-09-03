@@ -104,6 +104,8 @@ class ServiceCodeGeneratorTest {
     assertTrue(
         source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (Error e) {"), source);
+    assertTrue(source.contains("throw e;"), source);
     assertFalse(source.contains("Status.INTERNAL"), source);
     assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
     assertTrue(
@@ -156,6 +158,8 @@ class ServiceCodeGeneratorTest {
     assertTrue(
         source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (Error e) {"), source);
+    assertTrue(source.contains("throw e;"), source);
     assertFalse(source.contains("Status.INTERNAL"), source);
     assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
     assertTrue(
@@ -236,6 +240,8 @@ class ServiceCodeGeneratorTest {
     assertTrue(
         source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (Error e) {"), source);
+    assertTrue(source.contains("throw e;"), source);
     assertFalse(source.contains("Status.INTERNAL"), source);
     assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
     assertTrue(
@@ -318,6 +324,8 @@ class ServiceCodeGeneratorTest {
     assertTrue(
         source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (Error e) {"), source);
+    assertTrue(source.contains("throw e;"), source);
     assertFalse(source.contains("Status.INTERNAL"), source);
     assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
     assertTrue(

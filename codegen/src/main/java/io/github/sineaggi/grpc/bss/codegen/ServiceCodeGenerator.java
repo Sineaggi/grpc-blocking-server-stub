@@ -70,6 +70,17 @@ public final class ServiceCodeGenerator {
    * {@code StatusException}/{@code StatusRuntimeException} are passed through unchanged via {@code
    * responseObserver.onError(e)} so their original status (and any trailers) survive intact,
    * rather than being reconstructed and losing that information.
+   *
+   * <p>{@code Error} gets its own catch, last and broader than the {@code RuntimeException}
+   * catch-all: report it as {@code Status.UNKNOWN} the same way, but then rethrow it rather than
+   * swallowing it. Dispatching onto {@code BlockingCallDispatcher}'s own thread steps outside
+   * grpc-java's own {@code catch (Throwable t)} safety net around invoking a service method (see
+   * {@code ServerImpl.JumpToApplicationThreadServerStreamListener.internalClose}), which would
+   * otherwise be what turns an escaped {@code Error} into a real status instead of an RPC that
+   * just hangs. Rethrowing after reporting mirrors grpc-java's own "close, then rethrow" pattern
+   * (see {@code ServerCallImpl.sendMessageInternal}'s {@code catch (Error e)}) so the RPC still
+   * resolves for the client without suppressing whatever visibility the JVM's default
+   * uncaught-exception handling on the dispatched thread would otherwise have given it.
    */
   private static MethodSpec.Builder addStandardCatchBlocks(
       MethodSpec.Builder builder, ClassName grpcClassName, String protoMethodName) {
@@ -94,6 +105,9 @@ public final class ServiceCodeGenerator {
         .addStatement("responseObserver.onError(e)")
         .nextControlFlow("catch ($T e)", RuntimeException.class)
         .addStatement("responseObserver.onError($T.fromThrowable(e).asRuntimeException())", STATUS)
+        .nextControlFlow("catch ($T e)", Error.class)
+        .addStatement("responseObserver.onError($T.fromThrowable(e).asRuntimeException())", STATUS)
+        .addStatement("throw e")
         .endControlFlow();
   }
 
