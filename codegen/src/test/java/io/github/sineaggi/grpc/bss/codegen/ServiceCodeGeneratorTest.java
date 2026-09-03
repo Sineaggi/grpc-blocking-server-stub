@@ -95,6 +95,8 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (InterruptedException e) {"), source);
+    assertTrue(source.contains("Thread.currentThread().interrupt();"), source);
     assertTrue(source.contains("} catch (StatusException e) {"), source);
     assertTrue(source.contains("responseObserver.onError(e);"), source);
     assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
@@ -109,7 +111,9 @@ class ServiceCodeGeneratorTest {
             "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
         source);
     assertTrue(
-        source.contains("public HelloReply sayHello(HelloRequest request) throws StatusException {"),
+        source.contains(
+            "public HelloReply sayHello(HelloRequest request) throws StatusException,"
+                + " InterruptedException {"),
         source);
     assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
     assertFalse(source.contains("abstract HelloReply sayHello"), source);
@@ -144,6 +148,8 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (InterruptedException e) {"), source);
+    assertTrue(source.contains("Thread.currentThread().interrupt();"), source);
     assertTrue(source.contains("} catch (StatusException e) {"), source);
     assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
     assertTrue(source.contains("} catch (RuntimeException e) {"), source);
@@ -165,13 +171,14 @@ class ServiceCodeGeneratorTest {
 
     assertTrue(
         source.contains(
-            "public Iterator<Feature> listFeatures(Rectangle request) throws StatusException {"),
+            "public Iterator<Feature> listFeatures(Rectangle request) throws StatusException,\n"
+                + "        InterruptedException {"),
         source);
     assertFalse(source.contains("abstract Iterator<Feature> listFeatures"), source);
     assertTrue(
         source.contains(
             "public void listFeatures(Rectangle request, BlockingResponseWriter<Feature> writer) throws\n"
-                + "        StatusException {"),
+                + "        StatusException, InterruptedException {"),
         source);
     assertTrue(source.contains("Iterator<Feature> it = listFeatures(request);"), source);
     assertTrue(source.contains("while (it.hasNext()) {"), source);
@@ -220,6 +227,8 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (InterruptedException e) {"), source);
+    assertTrue(source.contains("Thread.currentThread().interrupt();"), source);
     assertTrue(source.contains("} catch (StatusException e) {"), source);
     assertTrue(source.contains("responseObserver.onError(e);"), source);
     assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
@@ -242,7 +251,7 @@ class ServiceCodeGeneratorTest {
     assertTrue(
         source.contains(
             "public RouteSummary recordRoute(BlockingServerCall<Point, ?> call) throws"
-                + " StatusException {"),
+                + " StatusException,\n        InterruptedException {"),
         source);
     assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
     assertFalse(source.contains("abstract RouteSummary recordRoute"), source);
@@ -301,6 +310,8 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (InterruptedException e) {"), source);
+    assertTrue(source.contains("Thread.currentThread().interrupt();"), source);
     assertTrue(source.contains("} catch (StatusException e) {"), source);
     assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
     assertTrue(source.contains("} catch (RuntimeException e) {"), source);
@@ -316,7 +327,8 @@ class ServiceCodeGeneratorTest {
     assertTrue(source.contains("return call;"), source);
     assertTrue(
         source.contains(
-            "public void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws StatusException {"),
+            "public void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws"
+                + " StatusException,\n        InterruptedException {"),
         source);
     assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
     assertFalse(source.contains("abstract void routeChat"), source);

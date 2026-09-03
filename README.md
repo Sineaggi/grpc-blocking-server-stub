@@ -85,6 +85,13 @@ to `Status.CANCELLED`; and any other unchecked exception maps through `Status.fr
 falls back to `Status.UNKNOWN` with the exception as its cause, not a hardcoded `Status.INTERNAL` — so a
 downstream `ServerInterceptor` can still remap it to something more specific.
 
+Every override method's `throws` clause also permits `InterruptedException`, for the same reason as
+`CancellationException`: it's caught and mapped to `Status.CANCELLED` too. This means you don't have to
+hand-roll a `catch (InterruptedException e)` in every method that makes an interruptible blocking call of
+its own (`Thread.sleep`, `BlockingQueue.take()`, etc.) just to convert it into a proper cancelled status
+— you can let it propagate, and `BlockingCallDispatcher`'s cancellation-to-interrupt bridge (see below)
+will already be the one delivering it when the RPC is actually cancelled.
+
 For the client-streaming case, `BlockingServerCall<Point, ?>`'s response-type generic is deliberately
 erased to `?` (the same convention grpc-java's own blocking client stubs use for the unused half of a
 call) — the response goes back via the method's return value, so the parameter type makes `write()`

@@ -56,6 +56,12 @@ public final class ServiceCodeGenerator {
    * CancellationException} and {@code StatusRuntimeException} are all {@link RuntimeException}
    * subtypes, so they must precede the generic {@code RuntimeException} catch-all.
    *
+   * <p>{@code InterruptedException} is caught alongside {@code CancellationException} for the
+   * same reason: it's how {@code BlockingCallDispatcher} bridges a cancelled RPC's Context to the
+   * dispatched thread, so a user override that blocks directly (e.g. {@code Thread.sleep}) and
+   * lets it propagate gets the same {@code Status.CANCELLED} treatment as the cooperative
+   * checkpoints in {@code BlockingServerCall}/{@code BlockingResponseWriter} already give it.
+   *
    * <p>A bare {@code RuntimeException} (or any other unchecked exception with no embedded {@link
    * io.grpc.Status}) maps through {@code Status.fromThrowable(e)}, which falls back to {@code
    * Status.UNKNOWN} with the exception as its cause -- not a hardcoded {@code Status.INTERNAL} --
@@ -76,6 +82,10 @@ public final class ServiceCodeGenerator {
             SERVER_CALLS,
             grpcClassName)
         .nextControlFlow("catch ($T e)", CANCELLATION_EXCEPTION)
+        .addStatement(
+            "responseObserver.onError($T.CANCELLED.withCause(e).asRuntimeException())", STATUS)
+        .nextControlFlow("catch ($T e)", InterruptedException.class)
+        .addStatement("$T.currentThread().interrupt()", Thread.class)
         .addStatement(
             "responseObserver.onError($T.CANCELLED.withCause(e).asRuntimeException())", STATUS)
         .nextControlFlow("catch ($T e)", STATUS_EXCEPTION)
@@ -186,6 +196,7 @@ public final class ServiceCodeGenerator {
         .returns(responseType)
         .addParameter(requestType, "request")
         .addException(STATUS_EXCEPTION)
+        .addException(InterruptedException.class)
         .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
         .build();
   }
@@ -227,6 +238,7 @@ public final class ServiceCodeGenerator {
         .returns(ParameterizedTypeName.get(ITERATOR, responseType))
         .addParameter(requestType, "request")
         .addException(STATUS_EXCEPTION)
+        .addException(InterruptedException.class)
         .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
         .build();
   }
@@ -239,6 +251,7 @@ public final class ServiceCodeGenerator {
         .addParameter(requestType, "request")
         .addParameter(ParameterizedTypeName.get(BLOCKING_RESPONSE_WRITER, responseType), "writer")
         .addException(STATUS_EXCEPTION)
+        .addException(InterruptedException.class)
         .addStatement("$T it = $N(request)", iteratorOfResponse, name)
         .beginControlFlow("while (it.hasNext())")
         .addStatement("writer.write(it.next())")
@@ -284,6 +297,7 @@ public final class ServiceCodeGenerator {
         .returns(responseType)
         .addParameter(callType, "call")
         .addException(STATUS_EXCEPTION)
+        .addException(InterruptedException.class)
         .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
         .build();
   }
@@ -323,6 +337,7 @@ public final class ServiceCodeGenerator {
         .addModifiers(Modifier.PUBLIC)
         .addParameter(callType, "call")
         .addException(STATUS_EXCEPTION)
+        .addException(InterruptedException.class)
         .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
         .build();
   }
