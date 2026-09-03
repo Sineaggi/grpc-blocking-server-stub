@@ -1,5 +1,6 @@
 package routeguide;
 
+import io.github.sineaggi.grpc.bss.runtime.BlockingServerCall;
 import io.grpc.StatusException;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -27,7 +28,7 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
               .build());
 
   @Override
-  public Feature getFeature(Point request) throws StatusException {
+  public Feature getFeature(Point request) {
     return features.stream()
         .filter(f -> f.getLocation().equals(request))
         .findFirst()
@@ -35,7 +36,7 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   }
 
   @Override
-  public Iterator<Feature> listFeatures(Rectangle request) throws StatusException {
+  public Iterator<Feature> listFeatures(Rectangle request) {
     Point lo = request.getLo();
     Point hi = request.getHi();
     List<Feature> inRange = new ArrayList<>();
@@ -52,8 +53,7 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   }
 
   @Override
-  public RouteSummary recordRoute(io.github.sineaggi.grpc.bss.runtime.BlockingServerCall<Point, ?> call)
-      throws StatusException {
+  public RouteSummary recordRoute(BlockingServerCall<Point, ?> call) throws StatusException {
     int pointCount = 0;
     Point previous = null;
     int distance = 0;
@@ -73,8 +73,7 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   }
 
   @Override
-  public void routeChat(io.github.sineaggi.grpc.bss.runtime.BlockingServerCall<RouteNote, RouteNote> call)
-      throws StatusException {
+  public void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws StatusException {
     List<RouteNote> seen = new ArrayList<>();
     while (call.hasNext()) {
       RouteNote note = call.read();
