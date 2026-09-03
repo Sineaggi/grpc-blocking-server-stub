@@ -109,6 +109,12 @@ write on the same call.
     bridges the RPC's cancellation to a real `Thread.interrupt()` on it — so a handler blocked in an
     interruptible call (I/O, `Thread.sleep`, etc.) is actually pre-empted when the client cancels,
     not just left to run to completion.
+
+    Only grpc `Context` crosses this boundary. Virtual threads don't support
+    `InheritableThreadLocal` (a deliberate JDK design choice), so anything your app keeps in a plain
+    `ThreadLocal`/`InheritableThreadLocal` — MDC, `SecurityContextHolder` in thread-local mode, a
+    tracer not wired through grpc `Context`, etc. — will not be visible inside a dispatched handler
+    unless you propagate it yourself.
   - `NotOverriddenException` — a stack-trace-free singleton sentinel used internally to detect an
     unoverridden method and fall back to `UNIMPLEMENTED`.
 - **`example`** — the classic gRPC `route_guide` service implemented against the generated blocking
