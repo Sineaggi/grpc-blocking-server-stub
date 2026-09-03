@@ -82,6 +82,7 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "public final void sayHello(HelloRequest request, StreamObserver<HelloReply> responseObserver)"),
         source);
+    assertTrue(source.contains("dispatcher.dispatch(() -> {"), source);
     assertTrue(source.contains("responseObserver.onNext(sayHello(request));"), source);
     assertTrue(source.contains("responseObserver.onCompleted();"), source);
     assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
@@ -89,18 +90,33 @@ class ServiceCodeGeneratorTest {
         source.contains(
             "ServerCalls.asyncUnimplementedUnaryCall(GreeterGrpc.getSayHelloMethod(), responseObserver);"),
         source);
-    assertTrue(source.contains("} catch (StatusException e) {"), source);
-    assertTrue(source.contains("responseObserver.onError(e);"), source);
-    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
+    assertTrue(source.contains("} catch (CancellationException e) {"), source);
     assertTrue(
         source.contains(
-            "responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
+            "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
+        source);
+    assertTrue(source.contains("} catch (StatusException e) {"), source);
+    assertTrue(source.contains("responseObserver.onError(e);"), source);
+    assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
+    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
+    assertTrue(
+        source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
+        source);
+    assertFalse(source.contains("Status.INTERNAL"), source);
+    assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
+    assertTrue(
+        source.contains(
+            "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
         source);
     assertTrue(
         source.contains("public HelloReply sayHello(HelloRequest request) throws StatusException {"),
         source);
     assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
     assertFalse(source.contains("abstract HelloReply sayHello"), source);
+    assertTrue(source.contains("private final BlockingCallDispatcher dispatcher;"), source);
+    assertTrue(
+        source.contains("protected GreeterBlockingImplBase(ThreadFactory threadFactory) {"),
+        source);
   }
 
   @Test
@@ -182,13 +198,19 @@ class ServiceCodeGeneratorTest {
     assertTrue(source.contains("dispatcher.dispatch(() -> {"), source);
     assertTrue(source.contains("responseObserver.onNext(recordRoute(call));"), source);
     assertTrue(source.contains("responseObserver.onCompleted();"), source);
-    assertTrue(source.contains("} catch (StatusException e) {"), source);
-    assertTrue(source.contains("responseObserver.onError(e);"), source);
-    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
+    assertTrue(source.contains("} catch (CancellationException e) {"), source);
     assertTrue(
         source.contains(
-            "responseObserver.onError(Status.INTERNAL.withCause(e).asRuntimeException());"),
+            "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
         source);
+    assertTrue(source.contains("} catch (StatusException e) {"), source);
+    assertTrue(source.contains("responseObserver.onError(e);"), source);
+    assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
+    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
+    assertTrue(
+        source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
+        source);
+    assertFalse(source.contains("Status.INTERNAL"), source);
     assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
     assertTrue(
         source.contains(
@@ -272,15 +294,18 @@ class ServiceCodeGeneratorTest {
   }
 
   @Test
-  void generate_serviceWithoutClientStreamingMethods_hasNoDispatcher() {
+  void generate_serviceWithoutClientStreamingMethods_stillGetsADispatcher() {
+    // Unary and server-streaming methods now dispatch onto their own thread too (not just
+    // client-streaming/bidi), both to keep blocking work off grpc's own call-handling executor
+    // and so cancellation can interrupt that thread independently of grpc's threadpool.
     String unarySource = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
-    assertFalse(unarySource.contains("BlockingCallDispatcher"), unarySource);
-    assertFalse(unarySource.contains("dispatcher"), unarySource);
+    assertTrue(unarySource.contains("BlockingCallDispatcher"), unarySource);
+    assertTrue(unarySource.contains("dispatcher.dispatch(() -> {"), unarySource);
 
     String serverStreamingSource =
         new ServiceCodeGenerator().generate(routeGuideFile()).get(0).toString();
-    assertFalse(serverStreamingSource.contains("BlockingCallDispatcher"), serverStreamingSource);
-    assertFalse(serverStreamingSource.contains("dispatcher"), serverStreamingSource);
+    assertTrue(serverStreamingSource.contains("BlockingCallDispatcher"), serverStreamingSource);
+    assertTrue(serverStreamingSource.contains("dispatcher.dispatch(() -> {"), serverStreamingSource);
   }
 
   @Test

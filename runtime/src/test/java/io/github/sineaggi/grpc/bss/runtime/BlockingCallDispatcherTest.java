@@ -1,14 +1,17 @@
 package io.github.sineaggi.grpc.bss.runtime;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.grpc.Context;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class BlockingCallDispatcherTest {
@@ -38,5 +41,73 @@ class BlockingCallDispatcherTest {
     assertThrows(RejectedExecutionException.class, () -> dispatcher.dispatch(() -> ran.set(true)));
 
     assertFalse(ran.get(), "task must never run when the factory declines to create a thread");
+  }
+
+  @Test
+  void dispatch_propagatesCallingThreadsContextToTheDispatchedThread() throws Exception {
+    Context.Key<String> key = Context.key("test-key");
+    Context context = Context.current().withValue(key, "hello");
+    Context previous = context.attach();
+    AtomicReference<String> seenValue = new AtomicReference<>();
+    CountDownLatch ran = new CountDownLatch(1);
+    try {
+      BlockingCallDispatcher dispatcher = new BlockingCallDispatcher(Thread.ofVirtual().factory());
+      dispatcher.dispatch(
+          () -> {
+            seenValue.set(key.get());
+            ran.countDown();
+          });
+      assertTrue(ran.await(2, TimeUnit.SECONDS), "task should have run");
+    } finally {
+      context.detach(previous);
+    }
+    assertEquals(
+        "hello",
+        seenValue.get(),
+        "dispatched task should see the Context that was current on the calling thread");
+  }
+
+  @Test
+  void dispatch_interruptsTaskThreadWhenTheCapturedContextIsCancelled() throws Exception {
+    Context.CancellableContext cancellableContext = Context.current().withCancellation();
+    Context previous = cancellableContext.attach();
+    CountDownLatch taskStarted = new CountDownLatch(1);
+    CountDownLatch taskInterrupted = new CountDownLatch(1);
+    try {
+      BlockingCallDispatcher dispatcher = new BlockingCallDispatcher(Thread.ofVirtual().factory());
+      dispatcher.dispatch(
+          () -> {
+            taskStarted.countDown();
+            try {
+              Thread.sleep(30_000);
+            } catch (InterruptedException e) {
+              taskInterrupted.countDown();
+            }
+          });
+      assertTrue(taskStarted.await(2, TimeUnit.SECONDS), "task should have started");
+      cancellableContext.cancel(null);
+      assertTrue(
+          taskInterrupted.await(2, TimeUnit.SECONDS),
+          "task thread should have been interrupted once its Context was cancelled");
+    } finally {
+      cancellableContext.detach(previous);
+    }
+  }
+
+  @Test
+  void dispatch_removesCancellationListenerAfterTaskCompletesNormally() throws Exception {
+    Context.CancellableContext cancellableContext = Context.current().withCancellation();
+    Context previous = cancellableContext.attach();
+    CountDownLatch ran = new CountDownLatch(1);
+    try {
+      BlockingCallDispatcher dispatcher = new BlockingCallDispatcher(Thread.ofVirtual().factory());
+      dispatcher.dispatch(ran::countDown);
+      assertTrue(ran.await(2, TimeUnit.SECONDS), "task should have run");
+      // Cancelling after the task has already finished must not throw or otherwise misbehave --
+      // the listener registered for that task should have been removed once it completed.
+      cancellableContext.cancel(null);
+    } finally {
+      cancellableContext.detach(previous);
+    }
   }
 }
