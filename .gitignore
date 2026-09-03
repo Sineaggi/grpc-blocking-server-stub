@@ -9,3 +9,6 @@ build
 
 # Ignore IntelliJ IDEA project files
 .idea
+
+# Agent scratch space, not for the repo
+docs/superpowers
