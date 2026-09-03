@@ -4,16 +4,42 @@ import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 
 public final class BlockingResponseWriter<RespT> {
 
   private final ServerCallStreamObserver<RespT> responseObserver;
+  private final ReentrantLock lock = new ReentrantLock();
+  private final Condition readyChanged = lock.newCondition();
 
   public BlockingResponseWriter(StreamObserver<RespT> responseObserver) {
     this.responseObserver = (ServerCallStreamObserver<RespT>) responseObserver;
+    this.responseObserver.setOnReadyHandler(
+        () -> {
+          lock.lock();
+          try {
+            readyChanged.signalAll();
+          } finally {
+            lock.unlock();
+          }
+        });
   }
 
   public boolean write(RespT response) throws StatusException {
+    lock.lock();
+    try {
+      while (!responseObserver.isReady() && !responseObserver.isCancelled()) {
+        try {
+          readyChanged.await();
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw Status.CANCELLED.withCause(e).asException();
+        }
+      }
+    } finally {
+      lock.unlock();
+    }
     if (responseObserver.isCancelled()) {
       return false;
     }

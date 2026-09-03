@@ -129,8 +129,10 @@ class ServiceCodeGeneratorTest {
             "public final void listFeatures(Rectangle request, StreamObserver<Feature> responseObserver)"),
         source);
     assertTrue(
-        source.contains("listFeatures(request, new BlockingResponseWriter<>(responseObserver));"),
+        source.contains(
+            "BlockingResponseWriter<Feature> writer = new BlockingResponseWriter<>(responseObserver);"),
         source);
+    assertTrue(source.contains("listFeatures(request, writer);"), source);
     assertTrue(source.contains("responseObserver.onCompleted();"), source);
     assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
     assertTrue(

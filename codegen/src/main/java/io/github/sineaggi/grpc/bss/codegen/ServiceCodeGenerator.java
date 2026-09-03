@@ -196,17 +196,21 @@ public final class ServiceCodeGenerator {
       String name,
       TypeName requestType,
       TypeName responseType) {
+    TypeName writerType = ParameterizedTypeName.get(BLOCKING_RESPONSE_WRITER, responseType);
     MethodSpec.Builder builder =
         MethodSpec.methodBuilder(name)
             .addAnnotation(Override.class)
             .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
             .addParameter(requestType, "request")
             .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
+            // BlockingResponseWriter's constructor calls setOnReadyHandler(), which grpc only
+            // allows during the initial call to the service method, before it returns -- so it
+            // must be built here, before dispatch(), not inside the dispatched lambda.
+            .addStatement("$T writer = new $T<>(responseObserver)", writerType, BLOCKING_RESPONSE_WRITER)
             .beginControlFlow("try")
             .beginControlFlow("dispatcher.dispatch(() ->")
             .beginControlFlow("try")
-            .addStatement(
-                "$N(request, new $T<>(responseObserver))", name, BLOCKING_RESPONSE_WRITER)
+            .addStatement("$N(request, writer)", name)
             .addStatement("responseObserver.onCompleted()");
     addStandardCatchBlocks(builder, grpcClassName, protoMethodName);
     return builder

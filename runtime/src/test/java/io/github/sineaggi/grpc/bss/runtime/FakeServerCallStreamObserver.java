@@ -3,15 +3,19 @@ package io.github.sineaggi.grpc.bss.runtime;
 import io.grpc.stub.ServerCallStreamObserver;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 final class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> {
   final List<V> values = new ArrayList<>();
   boolean completed;
   Throwable error;
-  volatile boolean cancelled;
+  final AtomicBoolean cancelled = new AtomicBoolean();
   RuntimeException throwOnNextException;
   final List<Integer> requestCalls = new ArrayList<>();
   int disableAutoRequestCallCount;
+  final AtomicBoolean ready = new AtomicBoolean(true);
+  private final AtomicReference<Runnable> onReadyHandler = new AtomicReference<>();
 
   @Override
   public void onNext(V value) {
@@ -33,7 +37,7 @@ final class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> 
 
   @Override
   public boolean isCancelled() {
-    return cancelled;
+    return cancelled.get();
   }
 
   @Override
@@ -44,11 +48,22 @@ final class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> 
 
   @Override
   public boolean isReady() {
-    return true;
+    return ready.get();
   }
 
   @Override
-  public void setOnReadyHandler(Runnable onReadyHandler) {}
+  public void setOnReadyHandler(Runnable onReadyHandler) {
+    this.onReadyHandler.set(onReadyHandler);
+  }
+
+  /** Simulates the stream becoming ready again, firing the registered onReadyHandler if any. */
+  void setReady(boolean isReady) {
+    ready.set(isReady);
+    Runnable handler = onReadyHandler.get();
+    if (isReady && handler != null) {
+      handler.run();
+    }
+  }
 
   @Override
   public void disableAutoInboundFlowControl() {}
