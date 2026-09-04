@@ -4,10 +4,6 @@ plugins {
     alias(libs.plugins.protobuf)
 }
 
-// Never published, so it doesn't participate in the git-tag-derived versioning that
-// grpcbss.publish-conventions provides to runtime/codegen -- a static placeholder is fine.
-version = "0.2.0-SNAPSHOT"
-
 dependencies {
     implementation(libs.protobuf.java)
     implementation(libs.grpc.stub)

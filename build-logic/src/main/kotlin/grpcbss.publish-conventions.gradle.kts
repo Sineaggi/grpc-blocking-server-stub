@@ -36,6 +36,8 @@ tasks.withType<Jar>().configureEach {
     }
 }
 
+private val RELEASE_TAG = Regex("""v(\d+)\.(\d+)\.(\d+)""")
+
 // HEAD's release tags (there should be at most one), read once at configuration time. Reading
 // process output through providers.exec (rather than a raw ProcessBuilder/"".execute()) is what
 // keeps this compatible with the configuration cache: Gradle tracks the command's output as a
@@ -43,15 +45,37 @@ tasks.withType<Jar>().configureEach {
 val releaseTagsAtHead: Provider<List<String>> =
     providers.exec { commandLine("git", "tag", "--points-at", "HEAD") }
         .standardOutput.asText
-        .map { output ->
-            output.lines().map { it.trim() }.filter { it.matches(Regex("""v\d+\.\d+\.\d+""")) }
-        }
+        .map { output -> output.lines().map { it.trim() }.filter { RELEASE_TAG.matches(it) } }
+
+// The most recent release tag reachable from HEAD, used to name snapshots: after v0.2.0 every
+// untagged commit is 0.3.0-SNAPSHOT, so no one has to bump a fallback by hand after a release.
+// `git describe` exits non-zero when no tag matches (a brand-new repo); ignoring that and
+// treating empty output as "no tag" yields 0.1.0-SNAPSHOT there.
+val latestReleaseTag: Provider<String> =
+    providers.exec {
+        commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+        isIgnoreExitValue = true
+    }
+        .standardOutput.asText
+        .map { it.trim() }
+
+fun nextSnapshotVersion(latestTag: String): String {
+    if (latestTag.isEmpty()) {
+        return "0.1.0-SNAPSHOT"
+    }
+    val match =
+        RELEASE_TAG.matchEntire(latestTag)
+            ?: throw GradleException(
+                "Latest release tag '$latestTag' is not vX.Y.Z; cannot derive a snapshot version")
+    val (major, minor, _) = match.destructured
+    return "$major.${minor.toInt() + 1}.0-SNAPSHOT"
+}
 
 version =
     releaseTagsAtHead
         .map { tags ->
             when (tags.size) {
-                0 -> "0.2.0-SNAPSHOT"
+                0 -> nextSnapshotVersion(latestReleaseTag.get())
                 1 -> tags.single().removePrefix("v")
                 else -> throw GradleException("HEAD has ambiguous release tags: $tags")
             }
