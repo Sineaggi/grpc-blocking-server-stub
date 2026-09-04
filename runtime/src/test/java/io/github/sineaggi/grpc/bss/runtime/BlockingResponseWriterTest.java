@@ -35,6 +35,19 @@ class BlockingResponseWriterTest {
   }
 
   @Test
+  void write_returnsFalseImmediatelyWhenCancelledWhileNotReady() throws Exception {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingResponseWriter<String> writer = new BlockingResponseWriter<>(resp);
+    // After a client cancels, grpc never reports the stream ready again, so waiting for
+    // readiness here would hang; cancellation has to take precedence over backpressure.
+    resp.ready.set(false);
+    resp.cancelled.set(true);
+
+    assertFalse(writer.write("dropped"));
+    assertTrue(resp.values.isEmpty());
+  }
+
+  @Test
   void write_throwsCheckedStatusExceptionWhenOnNextThrows() {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
     resp.throwOnNextException = Status.CANCELLED.asRuntimeException();
