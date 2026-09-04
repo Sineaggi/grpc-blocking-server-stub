@@ -22,9 +22,11 @@ nmcpSettings {
     centralPortal {
         username = providers.gradleProperty("centralPortalUsername").orNull
         password = providers.gradleProperty("centralPortalPassword").orNull
-        // Deliberate: require manual review + click-to-publish in the Portal UI, matching the
-        // existing plan for the first real release rather than auto-publishing on validation pass.
-        publishingType = "USER_MANAGED"
+        // USER_MANAGED (the default, and what a local publish gets) uploads and validates but
+        // leaves the final "Publish" click to a human in the Portal UI. The release workflow
+        // passes -PcentralPublishingType=AUTOMATIC so a published GitHub Release goes live on
+        // Central with no further step.
+        publishingType = providers.gradleProperty("centralPublishingType").getOrElse("USER_MANAGED")
     }
 }
 
