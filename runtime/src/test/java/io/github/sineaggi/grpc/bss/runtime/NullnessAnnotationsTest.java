@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.AnnotatedType;
 import java.lang.reflect.Method;
-import java.util.Arrays;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -17,15 +16,9 @@ import org.junit.jupiter.api.Test;
 class NullnessAnnotationsTest {
 
   @Test
-  void everyPublicRuntimeClassIsNullMarked() {
-    for (Class<?> c :
-        Arrays.asList(
-            BlockingCallDispatcher.class,
-            BlockingResponseWriter.class,
-            BlockingServerCall.class,
-            NotOverriddenException.class)) {
-      assertNotNull(c.getAnnotation(NullMarked.class), c.getName() + " is not @NullMarked");
-    }
+  void runtimePackageIsNullMarked() {
+    Package p = BlockingServerCall.class.getPackage();
+    assertNotNull(p.getAnnotation(NullMarked.class), p.getName() + " is not @NullMarked");
   }
 
   @Test

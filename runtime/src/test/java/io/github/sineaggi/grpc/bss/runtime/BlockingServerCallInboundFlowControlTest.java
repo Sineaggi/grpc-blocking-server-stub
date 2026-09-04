@@ -1,6 +1,5 @@
 package io.github.sineaggi.grpc.bss.runtime;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.grpc.CallOptions;
@@ -15,19 +14,22 @@ import io.grpc.StatusException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.ServerCalls;
+import io.grpc.stub.StreamObserver;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
- * Real-grpc regression test for the inbound flow-control thread leak fixed by switching
- * BlockingServerCall to disableAutoRequest() + request(1)-per-read. The fake test double used
- * elsewhere in this package doesn't model transport-level auto flow control, so it can't catch
- * this class of bug -- this test uses a real in-process grpc-java server/channel.
+ * Real-grpc regression test for BlockingServerCall's inbound flow control: with
+ * disableAutoRequest() + request(1)-per-read, the transport must deliver no more messages than
+ * the handler asked for. An over-delivery today fails the RPC as UNKNOWN (BlockingServerCall
+ * rejects it) rather than parking a thread as an older version did, but the fake test double used
+ * elsewhere in this package doesn't model transport-level flow control at all, so only a real
+ * in-process grpc-java server/channel can catch a regression in the request accounting.
  */
 class BlockingServerCallInboundFlowControlTest {
 
@@ -57,12 +59,13 @@ class BlockingServerCallInboundFlowControlTest {
           .build();
 
   @Test
-  void handlerThatStopsReadingEarlyLeavesNoThreadStuckInPublish() throws Exception {
+  void handlerThatStopsReadingEarly_isDeliveredNoMoreThanItRequested() throws Exception {
     String name = InProcessServerBuilder.generateName();
 
     // Mirrors the shape of real generated client-streaming bridge code: read exactly one
     // message, send a response, complete -- deliberately not draining everything the client
     // sends. This is ordinary, legal server behavior, not misuse.
+    AtomicInteger delivered = new AtomicInteger();
     ServerServiceDefinition service =
         ServerServiceDefinition.builder("test")
             .addMethod(
@@ -82,7 +85,26 @@ class BlockingServerCallInboundFlowControlTest {
                                   responseObserver.onError(e);
                                 }
                               });
-                      return call;
+                      // Count what grpc actually pushes into the call, so a regression in the
+                      // request(1) accounting shows up as over-delivery rather than as whatever
+                      // the call happens to do with the surplus.
+                      return new StreamObserver<Integer>() {
+                        @Override
+                        public void onNext(Integer value) {
+                          delivered.incrementAndGet();
+                          call.onNext(value);
+                        }
+
+                        @Override
+                        public void onError(Throwable t) {
+                          call.onError(t);
+                        }
+
+                        @Override
+                        public void onCompleted() {
+                          call.onCompleted();
+                        }
+                      };
                     }))
             .build();
 
@@ -109,24 +131,14 @@ class BlockingServerCallInboundFlowControlTest {
 
       Thread.sleep(500); // give the transport a moment to attempt delivering buffered messages
 
-      assertFalse(
-          anyThreadStuckInPublish(),
-          "no thread should be parked in BlockingServerCall.publish()");
+      // The constructor requests one message and read() requests one more after consuming it;
+      // the handler never reads again, so the third message must never be delivered.
+      assertTrue(
+          delivered.get() <= 2,
+          "delivered " + delivered.get() + " messages but only 2 were ever requested");
     } finally {
       channel.shutdownNow();
       server.shutdownNow();
     }
-  }
-
-  private static boolean anyThreadStuckInPublish() {
-    for (Map.Entry<Thread, StackTraceElement[]> entry : Thread.getAllStackTraces().entrySet()) {
-      for (StackTraceElement frame : entry.getValue()) {
-        if (frame.getClassName().equals(BlockingServerCall.class.getName())
-            && frame.getMethodName().equals("publish")) {
-          return true;
-        }
-      }
-    }
-    return false;
   }
 }

@@ -3,10 +3,7 @@ package io.github.sineaggi.grpc.bss.runtime;
 import io.grpc.Context;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.atomic.AtomicReference;
-import org.jspecify.annotations.NullMarked;
 
-@NullMarked
 public final class BlockingCallDispatcher {
 
   private final ThreadFactory threadFactory;
@@ -31,12 +28,12 @@ public final class BlockingCallDispatcher {
     // Context is thread-local, so it must be captured here, on the calling thread, before
     // spawning -- capturing it inside the new thread's task would just see Context.ROOT.
     Context context = Context.current();
-    AtomicReference<Thread> threadHolder = new AtomicReference<>();
     Thread thread =
         threadFactory.newThread(
             () -> {
-              Context.CancellationListener interruptOnCancel =
-                  ctx -> threadHolder.get().interrupt();
+              // Runs on the spawned thread itself, so that's the thread to interrupt.
+              Thread self = Thread.currentThread();
+              Context.CancellationListener interruptOnCancel = ctx -> self.interrupt();
               context.addListener(interruptOnCancel, Runnable::run);
               try {
                 context.run(task);
@@ -48,7 +45,6 @@ public final class BlockingCallDispatcher {
       throw new RejectedExecutionException(
           "ThreadFactory declined to create a thread for this call");
     }
-    threadHolder.set(thread);
     thread.start();
   }
 }

@@ -6,9 +6,7 @@ import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
-import org.jspecify.annotations.NullMarked;
 
-@NullMarked
 public final class BlockingResponseWriter<RespT> {
 
   private final ServerCallStreamObserver<RespT> responseObserver;

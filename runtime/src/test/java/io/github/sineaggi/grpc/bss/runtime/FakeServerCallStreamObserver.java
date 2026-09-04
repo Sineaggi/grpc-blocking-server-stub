@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-final class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> {
+class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> {
   final List<V> values = new ArrayList<>();
   boolean completed;
   Throwable error;
