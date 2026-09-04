@@ -57,7 +57,7 @@ public final class ServiceCodeGenerator {
    * subtypes, so they must precede the generic {@code RuntimeException} catch-all.
    *
    * <p>{@code InterruptedException} is caught alongside {@code CancellationException} for the
-   * same reason: it's how {@code BlockingCallDispatcher} bridges a cancelled RPC's Context to the
+   * same reason: it's how {@code BlockingCallDispatcher} bridges a canceled RPC's Context to the
    * dispatched thread, so a user override that blocks directly (e.g. {@code Thread.sleep}) and
    * lets it propagate gets the same {@code Status.CANCELLED} treatment as the cooperative
    * checkpoints in {@code BlockingServerCall}/{@code BlockingResponseWriter} already give it.

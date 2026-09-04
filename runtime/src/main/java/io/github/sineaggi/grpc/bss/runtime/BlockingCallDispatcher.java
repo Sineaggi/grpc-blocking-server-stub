@@ -22,7 +22,7 @@ public final class BlockingCallDispatcher {
    * BlockingServerCall#hasNext()}/{@link BlockingServerCall#read()} or {@link
    * BlockingResponseWriter#write}, which already check for cancellation without needing an
    * interrupt) -- an interruptible blocking call (I/O, {@code Thread.sleep}, etc.) can now
-   * actually be pre-empted when the RPC is cancelled, instead of running to completion for
+   * actually be preempted when the RPC is canceled, instead of running to completion for
    * nothing.
    */
   public void dispatch(Runnable task) {
