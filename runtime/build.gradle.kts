@@ -6,6 +6,11 @@ plugins {
 
 dependencies {
     api(libs.grpc.stub)
+    // api, not implementation: the @NullMarked/@Nullable annotations on this module's public
+    // types (and on generated code, which defaults to nullness=jspecify) only mean something to
+    // Kotlin and to Java nullness checkers if the annotation classes are on the consumer's
+    // compile classpath. Every consumer of generated code already depends on this module.
+    api(libs.jspecify)
     testImplementation(libs.grpc.inprocess)
 }
 

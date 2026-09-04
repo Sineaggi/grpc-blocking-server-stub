@@ -63,6 +63,66 @@ class ServiceCodeGeneratorTest {
   }
 
   @Test
+  void generate_defaultOptions_marksClassNullMarkedAndGrpcGenerated() {
+    String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
+
+    assertTrue(source.contains("import org.jspecify.annotations.NullMarked;"), source);
+    assertTrue(source.contains("import io.grpc.stub.annotations.GrpcGenerated;"), source);
+    assertTrue(
+        source.contains("@NullMarked\n@GrpcGenerated\npublic final class GreeterBlockingGrpc"),
+        source);
+  }
+
+  @Test
+  void generate_nullnessNone_omitsNullMarked() {
+    String source =
+        new ServiceCodeGenerator(GeneratorOptions.parse("nullness=none"))
+            .generate(greeterFile())
+            .get(0)
+            .toString();
+
+    assertFalse(source.contains("NullMarked"), source);
+    assertTrue(source.contains("@GrpcGenerated\npublic final class GreeterBlockingGrpc"), source);
+  }
+
+  @Test
+  void generate_generatedProtobuf_usesProtobufGeneratedAnnotation() {
+    String source =
+        new ServiceCodeGenerator(GeneratorOptions.parse("generated=protobuf"))
+            .generate(greeterFile())
+            .get(0)
+            .toString();
+
+    assertTrue(source.contains("import com.google.protobuf.Generated;"), source);
+    assertTrue(
+        source.contains("@NullMarked\n@Generated\npublic final class GreeterBlockingGrpc"), source);
+    assertFalse(source.contains("GrpcGenerated"), source);
+  }
+
+  @Test
+  void generate_generatedNone_omitsGeneratedAnnotation() {
+    String source =
+        new ServiceCodeGenerator(GeneratorOptions.parse("generated=none"))
+            .generate(greeterFile())
+            .get(0)
+            .toString();
+
+    assertFalse(source.contains("Generated"), source);
+    assertTrue(source.contains("@NullMarked\npublic final class GreeterBlockingGrpc"), source);
+  }
+
+  @Test
+  void generate_allAnnotationsOff_leavesClassUnannotated() {
+    String source =
+        new ServiceCodeGenerator(GeneratorOptions.parse("nullness=none,generated=none"))
+            .generate(greeterFile())
+            .get(0)
+            .toString();
+
+    assertTrue(source.contains("\n\npublic final class GreeterBlockingGrpc"), source);
+  }
+
+  @Test
   void generate_producesOneJavaFilePerService() {
     List<JavaFile> files = new ServiceCodeGenerator().generate(greeterFile());
     assertEquals(1, files.size());

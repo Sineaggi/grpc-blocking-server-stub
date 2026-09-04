@@ -6,14 +6,17 @@ import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
+@NullMarked
 public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<ReqT> {
 
   private final ServerCallStreamObserver<RespT> responseObserver;
   private final BlockingResponseWriter<RespT> writer;
   private final ReentrantLock lock = new ReentrantLock();
   private final Condition slotChanged = lock.newCondition();
-  private Slot<ReqT> slot;
+  private @Nullable Slot<ReqT> slot;
 
   public BlockingServerCall(StreamObserver<RespT> responseObserver) {
     this.responseObserver = (ServerCallStreamObserver<RespT>) responseObserver;
@@ -22,7 +25,7 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
     this.responseObserver.request(1);
   }
 
-  public ReqT read() throws StatusException {
+  public @Nullable ReqT read() throws StatusException {
     Slot<ReqT> s = awaitSlot();
     if (s.status != null) {
       throw s.status.asException();
@@ -108,11 +111,11 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
   }
 
   private static final class Slot<T> {
-    final T value;
+    final @Nullable T value;
     final boolean end;
-    final Status status;
+    final @Nullable Status status;
 
-    Slot(T value, boolean end, Status status) {
+    Slot(@Nullable T value, boolean end, @Nullable Status status) {
       this.value = value;
       this.end = end;
       this.status = status;

@@ -26,6 +26,10 @@ public final class Main {
   }
 
   static CodeGeneratorResponse buildResponse(CodeGeneratorRequest request) {
+    // protoc joins every --grpcbss_opt (or the "opt1,opt2:" prefix protobuf-gradle-plugin puts on
+    // --grpcbss_out) into this one comma-separated string.
+    GeneratorOptions options = GeneratorOptions.parse(request.getParameter());
+
     Map<String, Descriptors.FileDescriptor> filesByName = new LinkedHashMap<>();
     for (FileDescriptorProto protoFile : request.getProtoFileList()) {
       Descriptors.FileDescriptor[] dependencies =
@@ -41,7 +45,7 @@ public final class Main {
       }
     }
 
-    ServiceCodeGenerator generator = new ServiceCodeGenerator();
+    ServiceCodeGenerator generator = new ServiceCodeGenerator(options);
     CodeGeneratorResponse.Builder response =
         CodeGeneratorResponse.newBuilder()
             .setSupportedFeatures(CodeGeneratorResponse.Feature.FEATURE_PROTO3_OPTIONAL.getNumber());

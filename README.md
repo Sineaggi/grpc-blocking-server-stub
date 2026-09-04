@@ -169,6 +169,34 @@ Then extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`. See
 [`example/build.gradle.kts`](example/build.gradle.kts) for an in-repo setup that feeds the same fat
 jar to the plugin via `path` instead of a published coordinate.
 
+### Plugin options
+
+Options are passed the same way as to any protoc plugin: `--grpcbss_opt=key=value` on the protoc
+command line, or `option("key=value")` on the plugin registration inside `generateProtoTasks`:
+
+```kotlin
+generateProtoTasks {
+  all().configureEach {
+    plugins {
+      register("grpc")
+      register("grpcbss") { option("nullness=none"); option("generated=protobuf") }
+    }
+  }
+}
+```
+
+| Option      | Values                      | Default    | Effect                                                                                                   |
+|-------------|-----------------------------|------------|----------------------------------------------------------------------------------------------------------|
+| `nullness`  | `jspecify`, `none`          | `jspecify` | `@org.jspecify.annotations.NullMarked` on each generated class, so Kotlin and Java nullness checkers see real non-null types instead of platform types. |
+| `generated` | `grpc`, `protobuf`, `none`  | `grpc`     | Which "generated code" marker to emit: `@io.grpc.stub.annotations.GrpcGenerated` (from grpc-stub, already on your classpath) or `@com.google.protobuf.Generated` (from protobuf-java). Coverage tools such as JaCoCo skip classes carrying an annotation named `*Generated`. |
+
+Unknown options or values fail the build with a message listing what is accepted.
+
+The `runtime` module is `@NullMarked` itself and exposes `org.jspecify:jspecify` as an `api`
+dependency, so the default `nullness=jspecify` needs no extra setup: the annotation classes reach
+your compile classpath through `grpc-bss-runtime`. `BlockingServerCall.read()` is the one
+`@Nullable` in the API -- it returns `null` at end of stream.
+
 ## Building
 
 ```

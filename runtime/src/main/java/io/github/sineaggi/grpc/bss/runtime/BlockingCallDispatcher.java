@@ -4,7 +4,9 @@ import io.grpc.Context;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.NullMarked;
 
+@NullMarked
 public final class BlockingCallDispatcher {
 
   private final ThreadFactory threadFactory;

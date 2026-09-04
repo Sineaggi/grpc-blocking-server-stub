@@ -35,6 +35,22 @@ public final class ServiceCodeGenerator {
   private static final ClassName SERVER_CALLS = ClassName.get("io.grpc.stub", "ServerCalls");
   private static final ClassName BLOCKING_RESPONSE_WRITER =
       ClassName.get("io.github.sineaggi.grpc.bss.runtime", "BlockingResponseWriter");
+  private static final ClassName NULL_MARKED =
+      ClassName.get("org.jspecify.annotations", "NullMarked");
+  private static final ClassName GRPC_GENERATED =
+      ClassName.get("io.grpc.stub.annotations", "GrpcGenerated");
+  private static final ClassName PROTOBUF_GENERATED =
+      ClassName.get("com.google.protobuf", "Generated");
+
+  private final GeneratorOptions options;
+
+  public ServiceCodeGenerator() {
+    this(GeneratorOptions.defaults());
+  }
+
+  public ServiceCodeGenerator(GeneratorOptions options) {
+    this.options = options;
+  }
 
   public List<JavaFile> generate(Descriptors.FileDescriptor file) {
     List<JavaFile> results = new ArrayList<>();
@@ -168,9 +184,27 @@ public final class ServiceCodeGenerator {
     implBaseBuilder.addMethods(methods);
     TypeSpec implBase = implBaseBuilder.build();
 
-    TypeSpec wrapper =
+    // Annotations go on the top-level class only: @NullMarked's scope covers the nested
+    // BlockingImplBase, and that's the granularity protobuf-java and grpc-java use for their
+    // own "generated" markers.
+    TypeSpec.Builder wrapperBuilder =
         TypeSpec.classBuilder(serviceName + "BlockingGrpc")
-            .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
+            .addModifiers(Modifier.PUBLIC, Modifier.FINAL);
+    if (options.nullness() == GeneratorOptions.Nullness.JSPECIFY) {
+      wrapperBuilder.addAnnotation(NULL_MARKED);
+    }
+    switch (options.generated()) {
+      case GRPC:
+        wrapperBuilder.addAnnotation(GRPC_GENERATED);
+        break;
+      case PROTOBUF:
+        wrapperBuilder.addAnnotation(PROTOBUF_GENERATED);
+        break;
+      case NONE:
+        break;
+    }
+    TypeSpec wrapper =
+        wrapperBuilder
             .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
             .addType(implBase)
             .build();

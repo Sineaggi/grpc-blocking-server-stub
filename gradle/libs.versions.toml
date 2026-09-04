@@ -3,11 +3,13 @@ protobuf = "4.36.0"
 javapoet = "1.13.0"
 grpc = "1.83.1"
 protobufGradlePlugin = "0.9.6"
+jspecify = "1.0.0"
 
 [libraries]
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 javapoet = { module = "com.squareup:javapoet", version.ref = "javapoet" }
 grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
 grpc-inprocess = { module = "io.grpc:grpc-inprocess", version.ref = "grpc" }
 protoc = { module = "com.google.protobuf:protoc", version.ref = "protobuf" }
