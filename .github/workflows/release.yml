@@ -1,0 +1,77 @@
+name: Release
+
+# Publishing a GitHub Release (against a vX.Y.Z tag) is the one human action per release. This
+# workflow builds that tag, signs, and uploads to Maven Central with AUTOMATIC publishing, so the
+# artifacts go live once Central's validation passes -- nmcp waits for that and fails the job
+# otherwise. workflow_dispatch exists for rehearsals: run it with publishing_type=USER_MANAGED
+# and drop the resulting deployment from the Portal.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build, e.g. v0.3.0'
+        required: true
+        type: string
+      publishing_type:
+        description: 'AUTOMATIC goes live on validation; USER_MANAGED stops at the Portal'
+        required: true
+        type: choice
+        default: AUTOMATIC
+        options: [AUTOMATIC, USER_MANAGED]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: central
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      PUBLISHING_TYPE: ${{ inputs.publishing_type || 'AUTOMATIC' }}
+    steps:
+      - name: Check the tag is a release tag
+        run: |
+          echo "tag=$TAG publishing_type=$PUBLISHING_TYPE"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$TAG' is not vX.Y.Z"; exit 1; }
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0   # the build derives its version from the tag at HEAD
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and test
+        run: ./gradlew build --no-daemon
+
+      - name: Check the build derived the tag's version
+        # The jar name carries the version the build computed; a tag on the wrong commit, or an
+        # ambiguous-tag failure, would show up here as a missing file, before anything uploads.
+        run: |
+          ls runtime/build/libs/
+          test -f "runtime/build/libs/runtime-${VERSION}.jar" \
+            || { echo "::error::build did not produce runtime-${VERSION}.jar -- is $TAG on the right commit?"; exit 1; }
+
+      - name: Publish to Maven Central
+        run: ./gradlew nmcpPublishAggregationToCentralPortal -PcentralPublishingType="$PUBLISHING_TYPE" --no-daemon
+        env:
+          ORG_GRADLE_PROJECT_centralPortalUsername: ${{ secrets.CENTRAL_PORTAL_USERNAME }}
+          ORG_GRADLE_PROJECT_centralPortalPassword: ${{ secrets.CENTRAL_PORTAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingKeyId: ${{ secrets.SIGNING_KEY_ID }}
+          ORG_GRADLE_PROJECT_signingKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.SIGNING_PASSWORD }}
