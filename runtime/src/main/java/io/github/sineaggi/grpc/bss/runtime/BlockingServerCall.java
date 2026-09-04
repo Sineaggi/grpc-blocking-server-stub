@@ -4,9 +4,8 @@ import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,21 +22,21 @@ import org.jspecify.annotations.Nullable;
  * map an interrupt to {@code StatusException(CANCELLED)}, because {@link BlockingCallDispatcher}
  * delivers RPC cancellation to the reading thread as an interrupt.
  *
- * <p>The inbound protocol has two channels with different rules, and they are modelled as two
- * separate one-shot cells rather than one queue, so that each rule is enforced exactly:
+ * <p>The inbound protocol has two channels with different rules, and the state under the lock
+ * models them separately so each rule is enforced exactly:
  *
  * <ul>
  *   <li>Messages: with {@code disableAutoRequest()} and one {@code request(1)} per consumed
- *       message, grpc may deliver at most one unread message at a time. {@link #nextMessage} is
- *       that one message's cell; it is replaced by a fresh cell when consumed.
+ *       message, grpc may deliver at most one unread message at a time. {@link #message} holds
+ *       it.
  *   <li>Terminal: {@code onCompleted}/{@code onError} arrives at most once, and without a request,
- *       so it may land while a message is still unread. {@link #terminal} is its cell.
+ *       so it may land while a message is still unread. {@link #ended} (with {@link #error})
+ *       records it.
  * </ul>
  *
- * <p>Publishing is a non-blocking {@code complete()}, so grpc's thread is never parked here. A
- * {@code complete()} that returns false is a delivery the protocol forbids, and fails loudly.
- * {@link CompletableFuture} is used purely as a completion cell: nothing is scheduled on any
- * executor, and the reader waits with an interruptible {@code get()}.
+ * <p>Publishers take the lock only for the instant it takes to set a field; a waiting reader has
+ * released it inside {@code Condition.await()}, so grpc's callback thread never waits on handler
+ * code. A delivery the protocol forbids fails loudly instead of being buffered or absorbed.
  */
 public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<ReqT> {
 
@@ -50,11 +49,18 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
 
   private final ServerCallStreamObserver<RespT> responseObserver;
   private final BlockingResponseWriter<RespT> writer;
-  private final AtomicReference<CompletableFuture<ReqT>> nextMessage =
-      new AtomicReference<>(new CompletableFuture<>());
 
-  /** Completed with {@code null} on clean completion, or with the status on error. */
-  private final CompletableFuture<@Nullable Status> terminal = new CompletableFuture<>();
+  private final ReentrantLock lock = new ReentrantLock();
+  private final Condition changed = lock.newCondition();
+
+  /** The one unread message, or null. Guarded by {@link #lock}. */
+  private @Nullable ReqT message;
+
+  /** Whether the terminal event has arrived. Guarded by {@link #lock}; sticky once set. */
+  private boolean ended;
+
+  /** The error status if the stream ended in error, null for a clean end. Guarded by lock. */
+  private @Nullable Status error;
 
   public BlockingServerCall(StreamObserver<RespT> responseObserver) {
     this.responseObserver = (ServerCallStreamObserver<RespT>) responseObserver;
@@ -73,36 +79,42 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
    * #hasNext()} followed by a {@code read()} is only meaningful within one thread.
    */
   public @Nullable ReqT read() throws StatusException {
-    while (true) {
-      CompletableFuture<ReqT> message = nextMessage.get();
-      awaitMessageOrTerminal(message);
-      if (!message.isDone()) {
+    ReqT value;
+    boolean requestMore;
+    lock.lock();
+    try {
+      awaitMessageOrEnd();
+      if (message == null) {
         return endOfStream();
       }
-      // Swap in the next cell before requesting, so the delivery that request(1) permits can
-      // only ever land in the fresh cell. The CAS also makes concurrent readers safe: exactly
-      // one of them consumes this message, the rest go round again for the next one.
-      if (nextMessage.compareAndSet(message, new CompletableFuture<>())) {
-        // Skip the request once the stream has ended: nothing more can arrive. Not atomic with
-        // the terminal's completion, but a terminal landing in between just means one harmless
-        // extra request, which grpc ignores.
-        if (!terminal.isDone()) {
-          responseObserver.request(1);
-        }
-        return message.join();
-      }
+      value = message;
+      message = null;
+      // Nothing more can arrive once the stream has ended, so don't ask for it.
+      requestMore = !ended;
+    } finally {
+      lock.unlock();
     }
+    // Outside the lock: under an in-process transport with a direct executor, request(1) can
+    // deliver the next onNext synchronously on this very thread.
+    if (requestMore) {
+      responseObserver.request(1);
+    }
+    return value;
   }
 
   /** Blocks until it is known whether another message will arrive; never consumes one. */
   public boolean hasNext() throws StatusException {
-    CompletableFuture<ReqT> message = nextMessage.get();
-    awaitMessageOrTerminal(message);
-    if (message.isDone()) {
-      return true;
+    lock.lock();
+    try {
+      awaitMessageOrEnd();
+      if (message != null) {
+        return true;
+      }
+      endOfStream();
+      return false;
+    } finally {
+      lock.unlock();
     }
-    endOfStream();
-    return false;
   }
 
   public boolean write(RespT response) throws StatusException {
@@ -111,25 +123,42 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
 
   @Override
   public void onNext(ReqT value) {
-    if (terminal.isDone()) {
-      throw violation(MESSAGE_AFTER_TERMINAL);
-    }
-    if (!nextMessage.get().complete(value)) {
-      throw violation(OVER_DELIVERY);
+    lock.lock();
+    try {
+      if (ended) {
+        throw violation(MESSAGE_AFTER_TERMINAL);
+      }
+      if (message != null) {
+        throw violation(OVER_DELIVERY);
+      }
+      message = value;
+      changed.signalAll();
+    } finally {
+      lock.unlock();
     }
   }
 
   @Override
   public void onCompleted() {
-    if (!terminal.complete(null)) {
-      throw violation(DOUBLE_TERMINAL);
-    }
+    end(null);
   }
 
   @Override
   public void onError(Throwable t) {
-    if (!terminal.complete(Status.fromThrowable(t))) {
-      throw violation(DOUBLE_TERMINAL);
+    end(Status.fromThrowable(t));
+  }
+
+  private void end(@Nullable Status status) {
+    lock.lock();
+    try {
+      if (ended) {
+        throw violation(DOUBLE_TERMINAL);
+      }
+      ended = true;
+      error = status;
+      changed.signalAll();
+    } finally {
+      lock.unlock();
     }
   }
 
@@ -138,33 +167,34 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
    * callback, but nothing will ever complete this observer afterwards, so the violation has to
    * terminate the stream for the reader as well -- otherwise a reader not wired through
    * BlockingCallDispatcher (whose cancellation bridge would interrupt it) blocks forever.
-   * Message-first ordering still holds: an unread message is delivered before the status.
+   * Message-first ordering still holds: an unread message is delivered before the status. Called
+   * with the lock held.
    */
-  private IllegalStateException violation(String message) {
-    terminal.complete(Status.INTERNAL.withDescription(message));
-    return new IllegalStateException(message);
+  private IllegalStateException violation(String description) {
+    if (!ended) {
+      ended = true;
+      error = Status.INTERNAL.withDescription(description);
+      changed.signalAll();
+    }
+    return new IllegalStateException(description);
   }
 
-  /** Returns normally when {@code message} or {@link #terminal} is done, whichever comes first. */
-  private void awaitMessageOrTerminal(CompletableFuture<ReqT> message) throws StatusException {
-    if (message.isDone() || terminal.isDone()) {
-      return;
-    }
-    try {
-      CompletableFuture.anyOf(message, terminal).get();
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      throw Status.CANCELLED.withCause(e).asException();
-    } catch (ExecutionException e) {
-      throw new AssertionError("cells are only ever completed normally", e);
+  /** Waits until a message is available or the stream has ended. Called with the lock held. */
+  private void awaitMessageOrEnd() throws StatusException {
+    while (message == null && !ended) {
+      try {
+        changed.await();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw Status.CANCELLED.withCause(e).asException();
+      }
     }
   }
 
-  /** Only valid once {@link #terminal} is done: throws the error status, or returns null. */
+  /** Only valid once {@link #ended} is set: throws the error status, or returns null. */
   private @Nullable ReqT endOfStream() throws StatusException {
-    Status status = terminal.join();
-    if (status != null) {
-      throw status.asException();
+    if (error != null) {
+      throw error.asException();
     }
     return null;
   }
