@@ -227,6 +227,41 @@ The `hasNext()`-guarded loop compiles in Kotlin only with `call.read()!!`, for t
 Requires JDK 21+. This runs the full suite across all three modules, including `example`'s real
 in-process server/client end-to-end tests.
 
+## Releasing
+
+Releases are cut by GitHub Actions; the only manual step is publishing a GitHub Release.
+
+1. Make sure `main` is green and contains everything the release should.
+2. Tag the commit and push the tag: `git tag -a v0.3.0 -m v0.3.0 && git push origin v0.3.0`.
+3. Optional rehearsal: run the **Release** workflow from the Actions tab with that tag and
+   `publishing_type = USER_MANAGED`. It builds, signs and uploads exactly as the real run will,
+   but stops at the Portal; drop the validated deployment at
+   https://central.sonatype.com/publishing/deployments afterwards.
+4. Draft a GitHub Release for the tag, write the notes, press **Publish release**. That event
+   runs the **Release** workflow, which uploads with `AUTOMATIC` publishing: once Central's
+   validation passes the artifacts go live (sync to repo1.maven.org takes up to ~30 minutes).
+
+Every push to `main` also publishes `<next>-SNAPSHOT` (derived from the latest release tag, so
+after `v0.3.0` it is `0.4.0-SNAPSHOT`) to `https://central.sonatype.com/repository/maven-snapshots/`.
+
+Versions come from git: the build is `X.Y.Z` when HEAD carries exactly one `vX.Y.Z` tag and
+`X.(Y+1).0-SNAPSHOT` otherwise, so nothing in the repository needs editing for a release.
+
+If something goes wrong:
+
+- **Central rejects the bundle** (the workflow fails at *Publish to Maven Central*): nothing
+  shipped. Fix the problem, delete the GitHub Release and the tag, and publish the release again.
+- **The workflow fails after Central accepted the bundle** (a runner hiccup during nmcp's wait):
+  the artifacts are live and the job is merely red -- check the Portal, do not republish.
+- **Tag on the wrong commit**: caught by the *Check the build derived the tag's version* step
+  before anything is uploaded.
+- **A snapshot publish fails**: nothing to clean up; the next push to `main` retries.
+
+Credentials live in the repository's `central` GitHub environment (Central Portal token and the
+PGP signing subkey) and reach Gradle as `ORG_GRADLE_PROJECT_*` environment variables, the same
+property names a local `~/.gradle/gradle.properties` would use. Locally, `./gradlew
+nmcpPublishAggregationToCentralPortal` still stages a `USER_MANAGED` deployment for manual review.
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
