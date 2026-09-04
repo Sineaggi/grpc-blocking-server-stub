@@ -14,6 +14,15 @@ import org.jspecify.annotations.Nullable;
  * the {@link StreamObserver} side on its own callback thread, and the user's override pulls them
  * out with {@link #read()} / {@link #hasNext()} on the dispatched thread.
  *
+ * <p>The surface deliberately mirrors grpc-java's v2 blocking <em>client</em> handle, {@code
+ * io.grpc.stub.BlockingClientCall}: {@code read()} returns null once the stream has closed (so it
+ * doubles as a loop condition), {@code hasNext()} peeks without consuming and throws the error
+ * status, {@code write()} reports whether the peer is still listening. Its {@code halfClose()} and
+ * {@code cancel()} have no server-side analogue -- returning from the override is the half-close.
+ * The one intentional difference: where grpc's methods throw {@code InterruptedException}, these
+ * map an interrupt to {@code StatusException(CANCELLED)}, because {@link BlockingCallDispatcher}
+ * delivers RPC cancellation to the reading thread as an interrupt.
+ *
  * <p>The inbound protocol has two channels with different rules, and they are modelled as two
  * separate one-shot cells rather than one queue, so that each rule is enforced exactly:
  *

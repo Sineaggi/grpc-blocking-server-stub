@@ -53,11 +53,12 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   public Iterator<Feature> listFeatures(Rectangle request) throws StatusException { ... }
   // public void listFeatures(Rectangle request, BlockingResponseWriter<Feature> writer) { ... }
 
-  // Client-streaming: pull inbound messages with hasNext()/read(), return the single response.
+  // Client-streaming: pull inbound messages with read(), which returns null once the client has
+  // half-closed, then return the single response.
   @Override
   public RouteSummary recordRoute(BlockingServerCall<Point, ?> call) throws StatusException {
-    while (call.hasNext()) {
-      Point point = call.read();
+    Point point;
+    while ((point = call.read()) != null) {
       ...
     }
     return RouteSummary.newBuilder()...build();
@@ -66,8 +67,8 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   // Bidi: read and write on the same call, in whatever order the RPC needs.
   @Override
   public void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws StatusException {
-    while (call.hasNext()) {
-      RouteNote note = call.read();
+    RouteNote note;
+    while ((note = call.read()) != null) {
       ...
       call.write(note);
     }
@@ -110,7 +111,10 @@ write on the same call.
   compile-time dependency on `runtime` — every runtime type it references is a fully-qualified name.
 - **`runtime`** — the small library the generated code depends on at runtime:
   - `BlockingServerCall<ReqT, RespT>` — the `read()`/`hasNext()`/`write()` handle passed to
-    client-streaming and bidi overrides.
+    client-streaming and bidi overrides. Deliberately the same shape and contract as grpc-java's
+    v2 blocking client handle, `io.grpc.stub.BlockingClientCall`: `read()` returns `null` once
+    the stream has closed, `hasNext()` peeks without consuming, `write()` reports whether the
+    client is still listening.
   - `BlockingResponseWriter<RespT>` — the write-only handle passed to the server-streaming writer
     overload.
   - `BlockingCallDispatcher` — runs every RPC's blocking method body on a thread from the
@@ -195,7 +199,10 @@ Unknown options or values fail the build with a message listing what is accepted
 The `runtime` module is `@NullMarked` itself and exposes `org.jspecify:jspecify` as an `api`
 dependency, so the default `nullness=jspecify` needs no extra setup: the annotation classes reach
 your compile classpath through `grpc-bss-runtime`. `BlockingServerCall.read()` is the one
-`@Nullable` in the API -- it returns `null` at end of stream.
+`@Nullable` in the API -- it returns `null` at end of stream, which is why the loops above use it
+as their condition: `while ((msg = call.read()) != null)`. Guarding with `hasNext()` instead also
+works within one thread, but a nullness checker can't see that coupling, so the sentinel form is
+the one that stays warning-free (in Kotlin: `val msg = call.read() ?: break`).
 
 ## Building
 

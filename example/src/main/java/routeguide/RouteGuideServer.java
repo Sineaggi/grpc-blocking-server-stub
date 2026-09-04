@@ -59,8 +59,10 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
     int pointCount = 0;
     Point previous = null;
     int distance = 0;
-    while (call.hasNext()) {
-      Point point = call.read();
+    // read() returns null once the client has half-closed, so it doubles as the loop condition
+    // (the same idiom as grpc-java's BlockingClientCall, which this handle mirrors).
+    Point point;
+    while ((point = call.read()) != null) {
       pointCount++;
       if (previous != null) {
         distance += Math.abs(point.getLatitude() - previous.getLatitude())
@@ -77,8 +79,8 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   @Override
   public void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws StatusException {
     List<RouteNote> seen = new ArrayList<>();
-    while (call.hasNext()) {
-      RouteNote note = call.read();
+    RouteNote note;
+    while ((note = call.read()) != null) {
       for (RouteNote earlier : seen) {
         if (earlier.getLocation().equals(note.getLocation())) {
           call.write(earlier);
