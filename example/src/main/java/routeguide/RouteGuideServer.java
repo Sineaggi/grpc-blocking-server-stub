@@ -59,8 +59,6 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
     int pointCount = 0;
     Point previous = null;
     int distance = 0;
-    // read() returns null once the client has half-closed, so it doubles as the loop condition
-    // (the same idiom as grpc-java's BlockingClientCall, which this handle mirrors).
     Point point;
     while ((point = call.read()) != null) {
       pointCount++;
