@@ -48,7 +48,8 @@ public final class Main {
     ServiceCodeGenerator generator = new ServiceCodeGenerator(options);
     CodeGeneratorResponse.Builder response =
         CodeGeneratorResponse.newBuilder()
-            .setSupportedFeatures(CodeGeneratorResponse.Feature.FEATURE_PROTO3_OPTIONAL.getNumber());
+            .setSupportedFeatures(
+                CodeGeneratorResponse.Feature.FEATURE_PROTO3_OPTIONAL.getNumber());
 
     for (String toGenerate : request.getFileToGenerateList()) {
       Descriptors.FileDescriptor file = filesByName.get(toGenerate);

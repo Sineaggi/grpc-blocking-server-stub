@@ -28,10 +28,21 @@ class GeneratedAnnotationsTest {
   void generatedServiceClassIsMarkedGrpcGenerated() throws IOException {
     // @GrpcGenerated has class-file retention (invisible to reflection), which is all the tools
     // that care about it -- javac, coverage exclusions -- need. So look at the class file itself.
-    String classFile = new String(classBytes(RouteGuideBlockingGrpc.class), StandardCharsets.ISO_8859_1);
+    assertMarkedGrpcGenerated(RouteGuideBlockingGrpc.class);
+  }
+
+  @Test
+  void generatedImplBaseIsMarkedGrpcGeneratedToo() throws IOException {
+    // The nested ImplBase is where the generated method bodies live, and it is its own class
+    // file; JaCoCo only consults the annotations of the class it is analysing.
+    assertMarkedGrpcGenerated(RouteGuideBlockingGrpc.RouteGuideBlockingImplBase.class);
+  }
+
+  private static void assertMarkedGrpcGenerated(Class<?> c) throws IOException {
+    String classFile = new String(classBytes(c), StandardCharsets.ISO_8859_1);
     assertTrue(
         classFile.contains("Lio/grpc/stub/annotations/GrpcGenerated;"),
-        "GrpcGenerated annotation descriptor missing from the generated class file");
+        "GrpcGenerated annotation descriptor missing from " + c.getName());
   }
 
   private static byte[] classBytes(Class<?> c) throws IOException {

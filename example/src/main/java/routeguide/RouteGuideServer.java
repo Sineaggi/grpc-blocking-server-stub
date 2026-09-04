@@ -2,11 +2,10 @@ package routeguide;
 
 import io.github.sineaggi.grpc.bss.runtime.BlockingServerCall;
 import io.grpc.StatusException;
-import org.jspecify.annotations.NullMarked;
-
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import org.jspecify.annotations.NullMarked;
 
 @NullMarked
 public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {

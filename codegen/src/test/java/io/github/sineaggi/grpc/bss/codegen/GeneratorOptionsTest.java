@@ -13,7 +13,7 @@ class GeneratorOptionsTest {
     GeneratorOptions options = GeneratorOptions.parse("");
 
     assertEquals(GeneratorOptions.Nullness.JSPECIFY, options.nullness());
-    assertEquals(GeneratorOptions.Generated.GRPC, options.generated());
+    assertEquals(GeneratorOptions.GeneratedMarker.GRPC, options.generated());
   }
 
   @Test
@@ -25,14 +25,14 @@ class GeneratorOptionsTest {
   @Test
   void parse_generatedProtobuf() {
     assertEquals(
-        GeneratorOptions.Generated.PROTOBUF,
+        GeneratorOptions.GeneratedMarker.PROTOBUF,
         GeneratorOptions.parse("generated=protobuf").generated());
   }
 
   @Test
   void parse_generatedNone() {
     assertEquals(
-        GeneratorOptions.Generated.NONE, GeneratorOptions.parse("generated=none").generated());
+        GeneratorOptions.GeneratedMarker.NONE, GeneratorOptions.parse("generated=none").generated());
   }
 
   @Test
@@ -40,7 +40,28 @@ class GeneratorOptionsTest {
     GeneratorOptions options = GeneratorOptions.parse("nullness=none,generated=protobuf");
 
     assertEquals(GeneratorOptions.Nullness.NONE, options.nullness());
-    assertEquals(GeneratorOptions.Generated.PROTOBUF, options.generated());
+    assertEquals(GeneratorOptions.GeneratedMarker.PROTOBUF, options.generated());
+  }
+
+  @Test
+  void parse_blankEntriesFromStrayCommasAndWhitespace_areIgnored() {
+    GeneratorOptions options = GeneratorOptions.parse(" ,nullness=none, ,generated=none,");
+
+    assertEquals(GeneratorOptions.Nullness.NONE, options.nullness());
+    assertEquals(GeneratorOptions.GeneratedMarker.NONE, options.generated());
+  }
+
+  @Test
+  void parse_isCaseSensitive_forKeysAndValues() {
+    assertThrows(IllegalArgumentException.class, () -> GeneratorOptions.parse("Nullness=none"));
+    assertThrows(IllegalArgumentException.class, () -> GeneratorOptions.parse("nullness=NONE"));
+  }
+
+  @Test
+  void parse_duplicateKey_lastOneWins() {
+    assertEquals(
+        GeneratorOptions.Nullness.NONE,
+        GeneratorOptions.parse("nullness=jspecify,nullness=none").nullness());
   }
 
   @Test

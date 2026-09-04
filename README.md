@@ -188,7 +188,7 @@ generateProtoTasks {
 | Option      | Values                      | Default    | Effect                                                                                                   |
 |-------------|-----------------------------|------------|----------------------------------------------------------------------------------------------------------|
 | `nullness`  | `jspecify`, `none`          | `jspecify` | `@org.jspecify.annotations.NullMarked` on each generated class, so Kotlin and Java nullness checkers see real non-null types instead of platform types. |
-| `generated` | `grpc`, `protobuf`, `none`  | `grpc`     | Which "generated code" marker to emit: `@io.grpc.stub.annotations.GrpcGenerated` (from grpc-stub, already on your classpath) or `@com.google.protobuf.Generated` (from protobuf-java). Coverage tools such as JaCoCo skip classes carrying an annotation named `*Generated`. |
+| `generated` | `grpc`, `protobuf`, `none`  | `grpc`     | Which "generated code" marker to emit on the generated classes (both the outer `<Service>BlockingGrpc` and the nested `BlockingImplBase`, where the method bodies live). `grpc` is `@io.grpc.stub.annotations.GrpcGenerated`, from grpc-stub (already on your classpath), with class-file retention -- so coverage tools such as JaCoCo, which skip classes carrying an annotation named `*Generated`, exclude the generated code. `protobuf` is `@com.google.protobuf.Generated`, which has *source* retention: it never reaches a class file, so it only helps source-level tooling. |
 
 Unknown options or values fail the build with a message listing what is accepted.
 

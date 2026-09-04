@@ -182,27 +182,22 @@ public final class ServiceCodeGenerator {
                     .build());
 
     implBaseBuilder.addMethods(methods);
+
+    // @NullMarked goes on the top-level class only: its scope covers the nested ImplBase. The
+    // "generated" marker goes on both, because the nested ImplBase is its own class file and is
+    // where every generated method body lives -- coverage tools such as JaCoCo only consult the
+    // annotations of the class they are analysing, so a marker on the wrapper alone would
+    // exclude nothing that matters.
+    addGeneratedMarker(implBaseBuilder);
     TypeSpec implBase = implBaseBuilder.build();
 
-    // Annotations go on the top-level class only: @NullMarked's scope covers the nested
-    // BlockingImplBase, and that's the granularity protobuf-java and grpc-java use for their
-    // own "generated" markers.
     TypeSpec.Builder wrapperBuilder =
         TypeSpec.classBuilder(serviceName + "BlockingGrpc")
             .addModifiers(Modifier.PUBLIC, Modifier.FINAL);
     if (options.nullness() == GeneratorOptions.Nullness.JSPECIFY) {
       wrapperBuilder.addAnnotation(NULL_MARKED);
     }
-    switch (options.generated()) {
-      case GRPC:
-        wrapperBuilder.addAnnotation(GRPC_GENERATED);
-        break;
-      case PROTOBUF:
-        wrapperBuilder.addAnnotation(PROTOBUF_GENERATED);
-        break;
-      case NONE:
-        break;
-    }
+    addGeneratedMarker(wrapperBuilder);
     TypeSpec wrapper =
         wrapperBuilder
             .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
@@ -210,6 +205,19 @@ public final class ServiceCodeGenerator {
             .build();
 
     return JavaFile.builder(javaPackage, wrapper).build();
+  }
+
+  private void addGeneratedMarker(TypeSpec.Builder builder) {
+    switch (options.generated()) {
+      case GRPC:
+        builder.addAnnotation(GRPC_GENERATED);
+        break;
+      case PROTOBUF:
+        builder.addAnnotation(PROTOBUF_GENERATED);
+        break;
+      case NONE:
+        break;
+    }
   }
 
   private MethodSpec unaryOverride(

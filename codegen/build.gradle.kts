@@ -7,6 +7,9 @@ plugins {
 dependencies {
     implementation(libs.protobuf.java)
     implementation(libs.javapoet)
+    // Annotations only; nothing here needs jspecify at run time (a missing annotation class is
+    // ignored by the JVM), so it stays off the POM.
+    compileOnly(libs.jspecify)
 }
 
 application {

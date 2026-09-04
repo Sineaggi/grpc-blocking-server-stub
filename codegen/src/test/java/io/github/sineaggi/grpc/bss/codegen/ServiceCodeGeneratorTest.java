@@ -74,6 +74,17 @@ class ServiceCodeGeneratorTest {
   }
 
   @Test
+  void generate_generatedMarker_isOnNestedImplBaseToo() {
+    // Every generated method body lives in the nested ImplBase, which is its own class file.
+    // Coverage tools (JaCoCo) only look at the annotations of the class being analysed, so the
+    // marker on the outer wrapper alone would exclude nothing that matters.
+    String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
+
+    assertTrue(source.contains("@GrpcGenerated\n  public"), source);
+    assertEquals(2, source.split("@GrpcGenerated").length - 1, source);
+  }
+
+  @Test
   void generate_nullnessNone_omitsNullMarked() {
     String source =
         new ServiceCodeGenerator(GeneratorOptions.parse("nullness=none"))
