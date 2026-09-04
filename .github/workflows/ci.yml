@@ -25,3 +25,34 @@ jobs:
 
       - name: Test
         run: ./gradlew clean test --no-daemon
+
+  # Every push to main publishes <next>-SNAPSHOT to Central's snapshot repository (the version
+  # is derived from the latest release tag by grpcbss.publish-conventions). Never runs for pull
+  # requests: secrets are only exposed to the `central` environment, and only on main.
+  snapshot:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: central
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tags are needed to derive the snapshot version
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Publish snapshot
+        run: ./gradlew nmcpPublishAggregationToCentralPortalSnapshots --no-daemon
+        env:
+          ORG_GRADLE_PROJECT_centralPortalUsername: ${{ secrets.CENTRAL_PORTAL_USERNAME }}
+          ORG_GRADLE_PROJECT_centralPortalPassword: ${{ secrets.CENTRAL_PORTAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingKeyId: ${{ secrets.SIGNING_KEY_ID }}
+          ORG_GRADLE_PROJECT_signingKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.SIGNING_PASSWORD }}
