@@ -16,21 +16,26 @@ dependencies {
     testImplementation(libs.grpc.inprocess)
 }
 
-val bssPluginDistributionDeps = configurations.dependencyScope("bssPluginDistributionDeps")
+// Resolves codegen's fat jar (the same file published under the "all" classifier) through its
+// "grpc-bss-plugin-jar" variant. Handed to protobuf-gradle-plugin as a .jar `path`, which takes the
+// same `java -jar` trampoline route the plugin uses for a published `...:all@jar` artifact -- the
+// only difference from an external consumer is how the file is located (project variant here,
+// Maven coordinate there), since a coordinate needs a repository to resolve against.
+val bssPluginJarDeps = configurations.dependencyScope("bssPluginJarDeps")
 
-val bssPluginDistribution =
-    configurations.resolvable("bssPluginDistribution") {
-        extendsFrom(bssPluginDistributionDeps)
+val bssPluginJar =
+    configurations.resolvable("bssPluginJar") {
+        extendsFrom(bssPluginJarDeps)
         attributes {
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpc-bss-plugin-distribution"))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpc-bss-plugin-jar"))
         }
     }
 
 dependencies {
-    add(bssPluginDistributionDeps.name, project(":codegen"))
+    add(bssPluginJarDeps.name, project(":codegen"))
 }
 
-val bssPluginExecutable = bssPluginDistribution.map { it.singleFile.resolve("bin/protoc-gen-grpc-bss") }
+val bssPluginExecutable = bssPluginJar.map { it.singleFile }
 
 protobuf {
     protoc {
@@ -46,7 +51,7 @@ protobuf {
     }
     generateProtoTasks {
         all().configureEach {
-            inputs.files(bssPluginDistribution)
+            inputs.files(bssPluginJar)
             plugins {
                 register("grpc")
                 register("grpcbss")

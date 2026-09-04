@@ -14,17 +14,6 @@ application {
     applicationName = "protoc-gen-grpc-bss"
 }
 
-val bssPluginDistribution =
-    configurations.consumable("bssPluginDistribution") {
-        attributes {
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpc-bss-plugin-distribution"))
-        }
-    }
-
-artifacts {
-    add(bssPluginDistribution.name, tasks.named("installDist"))
-}
-
 // The thin jar: just this module's classes, with protobuf-java and javapoet declared as ordinary
 // POM dependencies. Runnable via "java -cp <thin jar + deps> io.github.sineaggi.grpc.bss.codegen.Main".
 // Published as the classifier-less main artifact, so plain group:artifact:version coordinates
@@ -60,6 +49,21 @@ val fatJar =
             exclude("META-INF/MANIFEST.MF", "META-INF/maven/**")
         }
     }
+
+// Shares the fat jar with other projects in this build (the example) as a proper variant -- the
+// Gradle-idiomatic way to hand a task output across projects, and the same file external consumers
+// get from Maven Central under the "all" classifier. Not an installDist launcher script: the example
+// should exercise the exact artifact and the same `java -jar` trampoline route as everyone else.
+val bssPluginJar =
+    configurations.consumable("bssPluginJar") {
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpc-bss-plugin-jar"))
+        }
+    }
+
+artifacts {
+    add(bssPluginJar.name, fatJar)
+}
 
 publishing {
     publications {

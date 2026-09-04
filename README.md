@@ -166,8 +166,8 @@ plugin artifact, so the classifier-less jar cannot be referenced this way. Given
 generates a small `java -jar` launcher script for protoc automatically.
 
 Then extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`. See
-[`example/build.gradle.kts`](example/build.gradle.kts) for an in-repo setup that runs the plugin
-from the `codegen` module's build output instead of a published artifact.
+[`example/build.gradle.kts`](example/build.gradle.kts) for an in-repo setup that feeds the same fat
+jar to the plugin via `path` instead of a published coordinate.
 
 ## Building
 
