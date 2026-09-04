@@ -134,15 +134,25 @@ write on the same call.
 
 ## Using it
 
-Wire the plugin into a module's Gradle build alongside the standard `protoc-gen-grpc-java` plugin (see
-[`example/build.gradle.kts`](example/build.gradle.kts) for the full setup):
+Both modules are on Maven Central under the `io.github.sineaggi.grpc.bss` group:
+
+- `grpc-bss-runtime` — the runtime library generated code depends on.
+- `grpc-bss-codegen` — the `protoc-gen-grpc-bss` plugin. The classifier-less jar is a regular library
+  with its dependencies (protobuf-java, JavaPoet) declared in the POM; the `all` classifier is a
+  self-contained fat jar runnable via `java -jar`.
+
+Wire the plugin into a module's Gradle build alongside the standard `protoc-gen-grpc-java` plugin:
 
 ```kotlin
+dependencies {
+  implementation("io.github.sineaggi.grpc.bss:grpc-bss-runtime:0.2.0")
+}
+
 protobuf {
-  protoc { artifact = libs.protoc.get().toString() }
+  protoc { artifact = "com.google.protobuf:protoc:<version>" }
   plugins {
-    register("grpc") { artifact = libs.grpcProtocGenGrpcJava.get().toString() }
-    register("grpcbss") { path = /* resolved protoc-gen-grpc-bss executable */ }
+    register("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:<version>" }
+    register("grpcbss") { artifact = "io.github.sineaggi.grpc.bss:grpc-bss-codegen:0.2.0:all@jar" }
   }
   generateProtoTasks {
     all().configureEach { plugins { register("grpc"); register("grpcbss") } }
@@ -150,7 +160,14 @@ protobuf {
 }
 ```
 
-Then depend on `runtime` and extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`.
+The `:all@jar` suffix is required: protobuf-gradle-plugin always fills in a classifier (defaulting to
+the current OS/arch, e.g. `osx-aarch_64`) and an extension (defaulting to `exe`) when resolving a
+plugin artifact, so the classifier-less jar cannot be referenced this way. Given a `.jar` it
+generates a small `java -jar` launcher script for protoc automatically.
+
+Then extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`. See
+[`example/build.gradle.kts`](example/build.gradle.kts) for an in-repo setup that runs the plugin
+from the `codegen` module's build output instead of a published artifact.
 
 ## Building
 
