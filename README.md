@@ -202,7 +202,21 @@ your compile classpath through `grpc-bss-runtime`. `BlockingServerCall.read()` i
 `@Nullable` in the API -- it returns `null` at end of stream, which is why the loops above use it
 as their condition: `while ((msg = call.read()) != null)`. Guarding with `hasNext()` instead also
 works within one thread, but a nullness checker can't see that coupling, so the sentinel form is
-the one that stays warning-free (in Kotlin: `val msg = call.read() ?: break`).
+the one that stays warning-free.
+
+In Kotlin, where `read()` is `ReqT?` under strict JSpecify, the same two shapes are:
+
+```kotlin
+while (true) {
+  val point = call.read() ?: break   // smart-cast to Point from here on
+  ...
+}
+
+generateSequence { call.read() }     // Sequence<Point>: stops at the first null, pulls lazily
+  .forEach { point -> ... }
+```
+
+The `hasNext()`-guarded loop compiles in Kotlin only with `call.read()!!`, for the same reason.
 
 ## Building
 
