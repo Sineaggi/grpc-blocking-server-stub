@@ -51,7 +51,7 @@ version =
     releaseTagsAtHead
         .map { tags ->
             when (tags.size) {
-                0 -> "0.1.0-SNAPSHOT"
+                0 -> "0.2.0-SNAPSHOT"
                 1 -> tags.single().removePrefix("v")
                 else -> throw GradleException("HEAD has ambiguous release tags: $tags")
             }
