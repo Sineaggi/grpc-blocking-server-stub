@@ -12,6 +12,7 @@ class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> {
   Throwable error;
   final AtomicBoolean cancelled = new AtomicBoolean();
   RuntimeException throwOnNextException;
+  RuntimeException throwOnErrorException;
   final List<Integer> requestCalls = new ArrayList<>();
   int disableAutoRequestCallCount;
   final AtomicBoolean ready = new AtomicBoolean(true);
@@ -27,6 +28,9 @@ class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> {
 
   @Override
   public void onError(Throwable t) {
+    if (throwOnErrorException != null) {
+      throw throwOnErrorException;
+    }
     error = t;
   }
 

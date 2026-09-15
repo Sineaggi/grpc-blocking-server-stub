@@ -226,6 +226,41 @@ class BlockingServerCallsTest {
   }
 
   @Test
+  void unaryCall_error_whenOnErrorThrows_stillRethrowsTheOriginalError() throws Exception {
+    // grpc's ServerCallStreamObserver.onError throws IllegalStateException on an already closed
+    // call; that must not replace the Error the catch chain deliberately rethrows.
+    ProbingThreadFactory probe = new ProbingThreadFactory();
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    resp.throwOnErrorException = new IllegalStateException("call already closed");
+    AssertionError error = new AssertionError("boom");
+    BlockingServerCalls.unaryCall(
+        dispatcher(probe),
+        "req",
+        resp,
+        request -> {
+          throw error;
+        });
+    probe.awaitFinished();
+    assertSame(error, probe.escaped.get(), "the Error must survive a failing report");
+  }
+
+  @Test
+  void unaryCall_runtimeException_whenOnErrorThrows_nothingEscapes() throws Exception {
+    ProbingThreadFactory probe = new ProbingThreadFactory();
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    resp.throwOnErrorException = new IllegalStateException("call already closed");
+    BlockingServerCalls.unaryCall(
+        dispatcher(probe),
+        "req",
+        resp,
+        request -> {
+          throw new IllegalStateException("bug");
+        });
+    probe.awaitFinished();
+    assertNull(probe.escaped.get(), "a closed call has nothing left to report to");
+  }
+
+  @Test
   void unaryCall_rejectedDispatch_reportsUnavailableWithoutRunningTheBody() {
     TerminatingObserver<String> resp = new TerminatingObserver<>();
     AtomicBoolean ran = new AtomicBoolean();

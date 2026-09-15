@@ -186,7 +186,7 @@ public final class BlockingServerCalls {
     try {
       dispatcher.dispatch(() -> run(responseObserver, body));
     } catch (RejectedExecutionException e) {
-      responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());
+      report(responseObserver, Status.UNAVAILABLE.withCause(e).asRuntimeException());
     }
   }
 
@@ -219,24 +219,38 @@ public final class BlockingServerCalls {
    * ServerCallImpl.sendMessageInternal}'s {@code catch (Error e)}) so the RPC still resolves for
    * the client without suppressing whatever visibility the JVM's default uncaught-exception
    * handling on the dispatched thread would otherwise give it.
+  *
+   * <p>Every reporting send goes through {@link #report}, because {@code onError} on an already
+   * closed call throws {@code IllegalStateException}: unguarded, that would replace the outcome
+   * being reported and, in the {@code Error} arm, the deliberate rethrow of the original
+   * {@code Error}.
    */
   private static void run(StreamObserver<?> responseObserver, Body body) {
     try {
       body.run();
     } catch (CancellationException e) {
-      responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());
+      report(responseObserver, Status.CANCELLED.withCause(e).asRuntimeException());
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());
+      report(responseObserver, Status.CANCELLED.withCause(e).asRuntimeException());
     } catch (StatusException e) {
-      responseObserver.onError(e);
+      report(responseObserver, e);
     } catch (StatusRuntimeException e) {
-      responseObserver.onError(e);
+      report(responseObserver, e);
     } catch (RuntimeException e) {
-      responseObserver.onError(Status.fromThrowable(e).asRuntimeException());
+      report(responseObserver, Status.fromThrowable(e).asRuntimeException());
     } catch (Error e) {
-      responseObserver.onError(Status.fromThrowable(e).asRuntimeException());
+      report(responseObserver, Status.fromThrowable(e).asRuntimeException());
       throw e;
+    }
+  }
+
+  /** Reports a failure status; a call that is already closed has nothing left to report to. */
+  private static void report(StreamObserver<?> responseObserver, Throwable status) {
+    try {
+      responseObserver.onError(status);
+    } catch (RuntimeException ignored) {
+      // Already closed (grpc throws IllegalStateException); the RPC has resolved either way.
     }
   }
 }

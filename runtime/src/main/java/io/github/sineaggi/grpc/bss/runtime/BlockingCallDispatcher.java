@@ -57,7 +57,7 @@ public final class BlockingCallDispatcher {
    * {@link Thread#interrupt()} on that thread. This is the backstop for blocking work that
    * doesn't hit a cooperative cancellation checkpoint on its own (e.g. {@link
    * BlockingServerCall#hasNext()}/{@link BlockingServerCall#read()} or {@link
-   * BlockingResponseWriter#write}, which already check for cancellation without needing an
+   * BlockingServerCall#write}, which already check for cancellation without needing an
    * interrupt) -- an interruptible blocking call (I/O, {@code Thread.sleep}, etc.) can now
    * actually be preempted when the RPC is canceled, instead of running to completion for
    * nothing.
