@@ -12,26 +12,31 @@ dependencies {
     testImplementation(libs.grpc.inprocess)
 }
 
-// Resolves codegen's fat jar (the same file published under the "all" classifier) through its
-// "grpc-bss-plugin-jar" variant. Handed to protobuf-gradle-plugin as a .jar `path`, which takes the
-// same `java -jar` trampoline route the plugin uses for a published `...:all@jar` artifact -- the
-// only difference from an external consumer is how the file is located (project variant here,
-// Maven coordinate there), since a coordinate needs a repository to resolve against.
-val bssPluginJarDeps = configurations.dependencyScope("bssPluginJarDeps")
+// The grpcbss plugin is declared exactly as an external consumer would declare it: a Maven
+// coordinate for the fat jar under the "all" classifier, handed to protobuf-gradle-plugin as an
+// `artifact`. The plugin turns that into its own `protobufToolsLocator_grpcbss` configuration and
+// resolves it lazily (at task-graph time as a generateProto input, and again when it writes the
+// `java -jar` trampoline), so nothing is resolved while this script is evaluated.
+//
+// A coordinate needs a repository to resolve against, and this build's codegen is not published
+// anywhere it could be fetched from. So the substitution below redirects the module to the
+// ":codegen" project's "grpc-bss-plugin-jar" variant -- the same file that gets published under
+// the "all" classifier -- and drops the classifier/@jar artifact selector, which only makes sense
+// for a repository artifact. The version is a placeholder: substitution matches on group:name
+// alone, and the "-SNAPSHOT" suffix matters, because protobuf-gradle-plugin treats a non-SNAPSHOT
+// coordinate as immutable and stops tracking the jar's contents as a task input.
+val bssPluginCoordinate = "io.github.sineaggi.grpc.bss:grpc-bss-codegen:local-SNAPSHOT:all@jar"
 
-val bssPluginJar =
-    configurations.resolvable("bssPluginJar") {
-        extendsFrom(bssPluginJarDeps)
-        attributes {
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpc-bss-plugin-jar"))
-        }
+configurations.named { it == "protobufToolsLocator_grpcbss" }.configureEach {
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "grpc-bss-plugin-jar"))
     }
-
-dependencies {
-    add(bssPluginJarDeps.name, project(":codegen"))
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("io.github.sineaggi.grpc.bss:grpc-bss-codegen"))
+            .using(project(":codegen"))
+            .withoutArtifactSelectors()
+    }
 }
-
-val bssPluginExecutable = bssPluginJar.map { it.singleFile }
 
 protobuf {
     protoc {
@@ -42,12 +47,11 @@ protobuf {
             artifact = libs.grpcProtocGenGrpcJava.get().toString()
         }
         register("grpcbss") {
-            path = bssPluginExecutable.get().path
+            artifact = bssPluginCoordinate
         }
     }
     generateProtoTasks {
         all().configureEach {
-            inputs.files(bssPluginJar)
             plugins {
                 register("grpc")
                 register("grpcbss")
