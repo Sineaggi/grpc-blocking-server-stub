@@ -110,4 +110,28 @@ class BlockingCallDispatcherTest {
       cancellableContext.detach(previous);
     }
   }
+
+  @Test
+  void defaultThreadFactory_createsVirtualThreadsOnAJdkThatHasThem() {
+    // The runtime is compiled for Java 8, so it finds Thread.ofVirtual() reflectively; this
+    // pins that the lookup actually works on the JDK the tests run on.
+    Thread thread = BlockingCallDispatcher.defaultThreadFactory().newThread(() -> {});
+    assertTrue(thread.isVirtual(), "default factory should produce virtual threads on JDK 21+");
+  }
+
+  @Test
+  void noArgConstructor_dispatchesOnAVirtualThread() throws Exception {
+    BlockingCallDispatcher dispatcher = new BlockingCallDispatcher();
+    CountDownLatch ran = new CountDownLatch(1);
+    AtomicBoolean isVirtual = new AtomicBoolean(false);
+
+    dispatcher.dispatch(
+        () -> {
+          isVirtual.set(Thread.currentThread().isVirtual());
+          ran.countDown();
+        });
+
+    assertTrue(ran.await(2, TimeUnit.SECONDS), "task should have run");
+    assertTrue(isVirtual.get(), "no-arg dispatcher should default to virtual threads");
+  }
 }

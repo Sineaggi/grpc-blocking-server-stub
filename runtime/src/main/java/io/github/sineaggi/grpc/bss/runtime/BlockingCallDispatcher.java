@@ -1,15 +1,53 @@
 package io.github.sineaggi.grpc.bss.runtime;
 
 import io.grpc.Context;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 
 public final class BlockingCallDispatcher {
 
+  private static final ThreadFactory DEFAULT_THREAD_FACTORY = resolveDefaultThreadFactory();
+
   private final ThreadFactory threadFactory;
+
+  /** Dispatches onto {@link #defaultThreadFactory()}. */
+  public BlockingCallDispatcher() {
+    this(DEFAULT_THREAD_FACTORY);
+  }
 
   public BlockingCallDispatcher(ThreadFactory threadFactory) {
     this.threadFactory = threadFactory;
+  }
+
+  /**
+   * The factory used when none is supplied: {@code Thread.ofVirtual().factory()} on a JDK that
+   * has virtual threads (21+), otherwise {@link Executors#defaultThreadFactory()}, one platform
+   * thread per call. Resolved reflectively because this module is compiled for Java 8.
+   */
+  public static ThreadFactory defaultThreadFactory() {
+    return DEFAULT_THREAD_FACTORY;
+  }
+
+  private static ThreadFactory resolveDefaultThreadFactory() {
+    try {
+      MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+      Class<?> builderType = Class.forName("java.lang.Thread$Builder");
+      Class<?> ofVirtualType = Class.forName("java.lang.Thread$Builder$OfVirtual");
+      MethodHandle ofVirtual =
+          lookup.findStatic(Thread.class, "ofVirtual", MethodType.methodType(ofVirtualType));
+      MethodHandle factory =
+          lookup.findVirtual(builderType, "factory", MethodType.methodType(ThreadFactory.class));
+      Object builder = ofVirtual.invoke();
+      return (ThreadFactory) factory.invoke(builder);
+    } catch (Throwable t) {
+      // ClassNotFoundException / NoSuchMethodException on JDKs before 21; MethodHandle.invoke
+      // declares Throwable, so this is the narrowest clause that compiles.
+      return Executors.defaultThreadFactory();
+    }
   }
 
   /**
