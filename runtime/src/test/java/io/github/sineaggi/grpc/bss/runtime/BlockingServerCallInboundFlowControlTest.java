@@ -73,7 +73,7 @@ class BlockingServerCallInboundFlowControlTest {
                 ServerCalls.asyncClientStreamingCall(
                     responseObserver -> {
                       BlockingServerCall<Integer, Integer> call =
-                          new BlockingServerCall<>(responseObserver);
+                          BlockingServerCall.forInboundStream(responseObserver);
                       Thread.ofVirtual()
                           .start(
                               () -> {

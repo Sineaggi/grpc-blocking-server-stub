@@ -7,13 +7,14 @@ import io.grpc.stub.StreamObserver;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
-public final class BlockingResponseWriter<RespT> {
+/** Readiness-aware write path behind {@link BlockingServerCall#write}; not part of the public API. */
+final class BlockingResponseWriter<RespT> {
 
   private final ServerCallStreamObserver<RespT> responseObserver;
   private final ReentrantLock lock = new ReentrantLock();
   private final Condition readyChanged = lock.newCondition();
 
-  public BlockingResponseWriter(StreamObserver<RespT> responseObserver) {
+  BlockingResponseWriter(StreamObserver<RespT> responseObserver) {
     this.responseObserver = (ServerCallStreamObserver<RespT>) responseObserver;
     this.responseObserver.setOnReadyHandler(
         () -> {
@@ -26,7 +27,7 @@ public final class BlockingResponseWriter<RespT> {
         });
   }
 
-  public boolean write(RespT response) throws StatusException {
+  boolean write(RespT response) throws StatusException {
     lock.lock();
     try {
       while (!responseObserver.isReady() && !responseObserver.isCancelled()) {

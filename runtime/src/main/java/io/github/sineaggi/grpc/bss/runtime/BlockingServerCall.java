@@ -9,9 +9,13 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The blocking handle for client-streaming and bidi calls: grpc pushes inbound messages in through
- * the {@link StreamObserver} side on its own callback thread, and the user's override pulls them
- * out with {@link #read()} / {@link #hasNext()} on the dispatched thread.
+ * The blocking handle for every streaming RPC shape, the server mirror of grpc-java's {@code
+ * BlockingClientCall}. For client-streaming and bidi calls ({@link #forInboundStream}) grpc pushes
+ * inbound messages in through the {@link StreamObserver} side on its own callback thread and the
+ * user's override pulls them out with {@link #read()} / {@link #hasNext()} on the dispatched
+ * thread; for server-streaming calls ({@link #forOutboundOnly}) the request arrived as a parameter
+ * and only {@link #write} is meaningful, which the {@code BlockingServerCall<?, RespT>} type
+ * expresses the same way {@code BlockingClientCall<?, RespT>} does on the client.
  *
  * <p>The surface deliberately mirrors grpc-java's v2 blocking <em>client</em> handle, {@code
  * io.grpc.stub.BlockingClientCall}: {@code read()} returns null once the stream has closed (so it
@@ -80,11 +84,6 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
   static <RespT> BlockingServerCall<?, RespT> forOutboundOnly(
       StreamObserver<RespT> responseObserver) {
     return new BlockingServerCall<Object, RespT>(responseObserver, false);
-  }
-
-  /** Kept until generated code stops calling it; equivalent to {@link #forInboundStream}. */
-  public BlockingServerCall(StreamObserver<RespT> responseObserver) {
-    this(responseObserver, true);
   }
 
   private BlockingServerCall(StreamObserver<RespT> responseObserver, boolean inbound) {

@@ -29,8 +29,8 @@ publishing {
             pom {
                 name = "grpc-blocking-server-stub-runtime"
                 description =
-                    "Runtime support for generated blocking gRPC server stubs (BlockingServerCall, " +
-                        "BlockingResponseWriter, BlockingCallDispatcher)."
+                    "Runtime support for generated blocking gRPC server stubs (BlockingServerCalls, " +
+                        "BlockingServerCall, BlockingCallDispatcher)."
             }
         }
     }

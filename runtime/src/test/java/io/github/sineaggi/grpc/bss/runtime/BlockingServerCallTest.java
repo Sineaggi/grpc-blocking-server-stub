@@ -24,7 +24,7 @@ class BlockingServerCallTest {
   @Test
   void read_returnsValueAfterOnNext() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onNext("hello");
     assertEquals("hello", call.read());
   }
@@ -32,7 +32,7 @@ class BlockingServerCallTest {
   @Test
   void read_returnsNullAfterOnCompletedWithNothingPending() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onCompleted();
     assertNull(call.read());
     assertNull(call.read()); // sticky
@@ -41,7 +41,7 @@ class BlockingServerCallTest {
   @Test
   void read_throwsStatusExceptionAfterOnError() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onError(Status.INTERNAL.withDescription("boom").asRuntimeException());
 
     StatusException first = assertThrows(StatusException.class, call::read);
@@ -52,7 +52,7 @@ class BlockingServerCallTest {
   @Test
   void hasNext_trueThenReadReturnsSameValueWithoutDoubleConsuming() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onNext("a");
     assertTrue(call.hasNext());
     assertEquals("a", call.read());
@@ -61,7 +61,7 @@ class BlockingServerCallTest {
   @Test
   void hasNext_falseAfterCompleted() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onCompleted();
     assertFalse(call.hasNext());
   }
@@ -69,7 +69,7 @@ class BlockingServerCallTest {
   @Test
   void write_delegatesToUnderlyingBlockingResponseWriter() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     assertTrue(call.write("reply1"));
     assertEquals(List.of("reply1"), resp.values);
   }
@@ -77,7 +77,7 @@ class BlockingServerCallTest {
   @Test
   void onCompletedRightBehindUnreadOnNext_doesNotBlockPublisher() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onNext("first");
 
     // grpc delivers half-close (or cancellation) without waiting for another request(1), so it
@@ -102,7 +102,7 @@ class BlockingServerCallTest {
   @Test
   void onNext_whilePreviousMessageUnread_failsImmediately() {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
 
     // request(1) permits exactly one delivery until read() consumes it, so a second unread
     // message can only mean the accounting is broken. It must fail right there, not be absorbed.
@@ -113,7 +113,7 @@ class BlockingServerCallTest {
   @Test
   void secondTerminal_failsImmediately() {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
 
     call.onCompleted();
     assertThrows(IllegalStateException.class, call::onCompleted);
@@ -143,7 +143,7 @@ class BlockingServerCallTest {
             }
           }
         };
-    BlockingServerCall<Integer, Integer> call = new BlockingServerCall<>(feeding);
+    BlockingServerCall<Integer, Integer> call = BlockingServerCall.forInboundStream(feeding);
     callRef.set(call);
     // The constructor's request(1) ran before callRef was set; deliver that first message now.
     call.onNext(delivered.getAndIncrement());
@@ -178,7 +178,7 @@ class BlockingServerCallTest {
   @Test
   void overDelivery_alsoFailsTheReaderWithInternal_insteadOfHanging() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onNext("first");
     assertThrows(IllegalStateException.class, () -> call.onNext("second"));
 
@@ -195,7 +195,7 @@ class BlockingServerCallTest {
   @Test
   void read_interrupted_throwsCancelledAndKeepsInterruptFlag() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     AtomicReference<StatusException> thrown = new AtomicReference<>();
     AtomicBoolean interruptFlagSet = new AtomicBoolean();
     Thread reader =
@@ -222,7 +222,7 @@ class BlockingServerCallTest {
   @Test
   void errorBehindUnreadMessage_deliversMessageFirstThenStatus() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onNext("first");
     call.onError(Status.ABORTED.withDescription("late").asRuntimeException());
 
@@ -236,7 +236,7 @@ class BlockingServerCallTest {
   @Test
   void completionBehindUnreadMessage_deliversMessageFirstThenEnd() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onNext("first");
     call.onCompleted();
 
@@ -249,7 +249,7 @@ class BlockingServerCallTest {
   @Test
   void onNext_afterTerminal_failsImmediately() {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
 
     call.onCompleted();
     assertThrows(IllegalStateException.class, () -> call.onNext("late"));
@@ -258,7 +258,7 @@ class BlockingServerCallTest {
   @Test
   void read_doesNotRequestOnceStreamHasEnded_evenWhenConsumingLastMessage() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     resp.requestCalls.clear();
 
     call.onNext("last");
@@ -271,7 +271,7 @@ class BlockingServerCallTest {
   @Test
   void crossThread_readerBlocksUntilAnotherThreadDelivers() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     AtomicReference<String> readValue = new AtomicReference<>();
     Thread reader = new Thread(() -> {
       try {
@@ -292,7 +292,7 @@ class BlockingServerCallTest {
   @Test
   void constructor_disablesAutoRequestAndPrimesOneRequest() {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    new BlockingServerCall<String, String>(resp);
+    BlockingServerCall.<String, String>forInboundStream(resp);
     assertEquals(1, resp.disableAutoRequestCallCount);
     assertEquals(List.of(1), resp.requestCalls);
   }
@@ -300,7 +300,7 @@ class BlockingServerCallTest {
   @Test
   void read_requestsOneMoreMessageAfterEachSuccessfulConsumption() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     resp.requestCalls.clear(); // isolate read()'s own request(1) calls from the constructor's primer
 
     call.onNext("a");
@@ -315,7 +315,7 @@ class BlockingServerCallTest {
   @Test
   void read_doesNotRequestAfterTerminalCompletion() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     resp.requestCalls.clear();
 
     call.onCompleted();
@@ -326,7 +326,7 @@ class BlockingServerCallTest {
   @Test
   void read_doesNotRequestAfterTerminalError() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     resp.requestCalls.clear();
 
     call.onError(Status.INTERNAL.asRuntimeException());
@@ -337,7 +337,7 @@ class BlockingServerCallTest {
   @Test
   void hasNext_neverRequestsRegardlessOfCallCount() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
-    BlockingServerCall<String, String> call = new BlockingServerCall<>(resp);
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     resp.requestCalls.clear();
 
     call.onNext("a");

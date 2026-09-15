@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  * Real-grpc regression test proving BlockingCallDispatcher's Context-cancellation-to-interrupt
  * bridge actually pre-empts a blocking handler when the client cancels the call, not just when
  * the handler happens to hit a cooperative checkpoint (BlockingServerCall.hasNext()/read(),
- * BlockingResponseWriter.write()).
+ * BlockingServerCall.write()).
  */
 class BlockingCallDispatcherCancellationEndToEndTest {
 
