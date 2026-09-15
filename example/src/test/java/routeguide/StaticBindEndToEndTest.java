@@ -93,7 +93,10 @@ class StaticBindEndToEndTest {
     String name = "static-bind-default-" + System.nanoTime();
     Server defaultServer =
         InProcessServerBuilder.forName(name)
-            .executor(serverExecutor)
+            // Deliberately not a virtual-thread executor: grpc's own callbacks must run on a
+            // platform thread (here, the calling thread) so that the body observing isVirtual()
+            // proves the dispatcher moved it, not the server executor.
+            .directExecutor()
             .addService(RouteGuideBlockingGrpc.bindService(new ThreadReportingRouteGuide()))
             .build()
             .start();

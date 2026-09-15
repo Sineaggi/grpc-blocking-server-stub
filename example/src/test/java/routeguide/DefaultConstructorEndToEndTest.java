@@ -6,11 +6,8 @@ import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,20 +28,15 @@ class DefaultConstructorEndToEndTest {
   private Server server;
   private ManagedChannel channel;
 
-  /**
-   * grpc's own callback executor for the in-process server. JUnit closes it after
-   * {@code @AfterEach} (or the test's own finally block) has shut the server down, so nothing is
-   * queued on it by then.
-   */
-  @AutoClose
-  private final ExecutorService serverExecutor = Executors.newVirtualThreadPerTaskExecutor();
-
   @BeforeEach
   void start() throws Exception {
     String name = "default-ctor-" + System.nanoTime();
     server =
         InProcessServerBuilder.forName(name)
-            .executor(serverExecutor)
+            // Deliberately not a virtual-thread executor: grpc's own callbacks must run on a
+            // platform thread (here, the calling thread) so that the body observing isVirtual()
+            // proves the dispatcher moved it, not the server executor.
+            .directExecutor()
             .addService(new ThreadReportingRouteGuide())
             .build()
             .start();
