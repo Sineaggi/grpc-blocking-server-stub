@@ -155,7 +155,7 @@ public final class BlockingServerCalls {
         dispatcher,
         responseObserver,
         () -> {
-          responseObserver.onNext(method.invoke(request));
+          responseObserver.onNext(requireResponse(method.invoke(request)));
           responseObserver.onCompleted();
         });
   }
@@ -200,7 +200,7 @@ public final class BlockingServerCalls {
         dispatcher,
         responseObserver,
         () -> {
-          responseObserver.onNext(method.invoke(call));
+          responseObserver.onNext(requireResponse(method.invoke(call)));
           responseObserver.onCompleted();
         });
     return call.inbound();
@@ -241,6 +241,21 @@ public final class BlockingServerCalls {
   }
 
   // ---- shared mechanics ----
+
+  /**
+   * The API is {@code @NullMarked}, so a null response is a contract violation; without this check
+   * it would surface from protobuf's marshaller as an INTERNAL with no hint of the cause. Thrown as
+   * a {@code StatusException} so it takes the same pass-through path as any other status the body
+   * raises.
+   */
+  private static <RespT> RespT requireResponse(RespT response) throws StatusException {
+    if (response == null) {
+      throw Status.INTERNAL
+          .withDescription("blocking method returned null instead of a response message")
+          .asException();
+    }
+    return response;
+  }
 
   /** A dispatched method body: the user's override plus the sends that follow it. */
   private interface Body {

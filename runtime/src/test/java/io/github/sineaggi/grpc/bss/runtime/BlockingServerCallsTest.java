@@ -419,4 +419,32 @@ class BlockingServerCallsTest {
     assertEquals(Status.Code.NOT_FOUND, resp.errorStatus().getCode());
     assertEquals("deep", resp.errorStatus().getDescription());
   }
+
+  @Test
+  void unaryCall_nullReturn_reportsInternalInsteadOfAMarshallerFailure() throws Exception {
+    // A null response would otherwise die inside protobuf's marshaller as an opaque INTERNAL
+    // with no hint of where it came from; the bridge names the contract violation instead.
+    TerminatingObserver<String> resp = new TerminatingObserver<>();
+    BlockingServerCalls.unaryCall(dispatcher(VIRTUAL), "req", resp, request -> null);
+    resp.awaitTerminal();
+    assertEquals(Status.Code.INTERNAL, resp.errorStatus().getCode());
+    assertTrue(
+        resp.errorStatus().getDescription().contains("returned null"),
+        resp.errorStatus().toString());
+    assertTrue(resp.values.isEmpty());
+  }
+
+  @Test
+  void clientStreamingCall_nullReturn_reportsInternal() throws Exception {
+    TerminatingObserver<String> resp = new TerminatingObserver<>();
+    StreamObserver<String> inbound =
+        BlockingServerCalls.clientStreamingCall(dispatcher(VIRTUAL), resp, call -> null);
+    inbound.onCompleted();
+    resp.awaitTerminal();
+    assertEquals(Status.Code.INTERNAL, resp.errorStatus().getCode());
+    assertTrue(
+        resp.errorStatus().getDescription().contains("returned null"),
+        resp.errorStatus().toString());
+    assertTrue(resp.values.isEmpty());
+  }
 }
