@@ -286,7 +286,7 @@ public final class BlockingServerCalls {
    * ServerCallImpl.sendMessageInternal}'s {@code catch (Error e)}) so the RPC still resolves for
    * the client without suppressing whatever visibility the JVM's default uncaught-exception
    * handling on the dispatched thread would otherwise give it.
-  *
+   *
    * <p>Every reporting send goes through {@link #report}, because {@code onError} on an already
    * closed call throws {@code IllegalStateException}: unguarded, that would replace the outcome
    * being reported and, in the {@code Error} arm, the deliberate rethrow of the original

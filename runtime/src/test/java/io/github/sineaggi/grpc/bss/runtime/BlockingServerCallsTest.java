@@ -76,6 +76,7 @@ class BlockingServerCallsTest {
     }
 
     Status errorStatus() {
+      assertNotNull(error, "expected the RPC to fail, but it completed without an error");
       return Status.fromThrowable(error);
     }
   }
@@ -397,5 +398,24 @@ class BlockingServerCallsTest {
     assertEquals(Status.Code.UNIMPLEMENTED, e.getStatus().getCode());
     assertEquals(
         "Method routeguide.RouteGuide/GetFeature is unimplemented", e.getStatus().getDescription());
+  }
+
+  @Test
+  void unaryCall_runtimeExceptionWrappingAStatusException_unwrapsToThatStatus() throws Exception {
+    // This is what Status.fromThrowable buys over a hardcoded UNKNOWN/INTERNAL: it walks the
+    // cause chain, so a status thrown a few frames down and wrapped by a library still reaches
+    // the client intact.
+    TerminatingObserver<String> resp = new TerminatingObserver<>();
+    StatusException nested = Status.NOT_FOUND.withDescription("deep").asException();
+    BlockingServerCalls.unaryCall(
+        dispatcher(VIRTUAL),
+        "req",
+        resp,
+        request -> {
+          throw new RuntimeException("wrapped", nested);
+        });
+    resp.awaitTerminal();
+    assertEquals(Status.Code.NOT_FOUND, resp.errorStatus().getCode());
+    assertEquals("deep", resp.errorStatus().getDescription());
   }
 }

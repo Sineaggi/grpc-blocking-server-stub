@@ -207,13 +207,17 @@ class ServiceCodeGeneratorTest {
 
   @Test
   void generate_neverEmitsTheOldBridgeMachinery() {
-    String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
+    // Both descriptors, so every shape's emitter is covered: greeter is unary, route guide is
+    // server streaming (the shape that used to construct a writer in the bridge).
+    for (FileDescriptor file : List.of(greeterFile(), routeGuideFile())) {
+      String source = new ServiceCodeGenerator().generate(file).get(0).toString();
 
-    assertFalse(source.contains("NotOverriddenException"), source);
-    assertFalse(source.contains("BlockingResponseWriter"), source);
-    assertFalse(source.contains("catch ("), source);
-    assertFalse(source.contains("dispatcher.dispatch("), source);
-    assertFalse(source.contains("ServerCalls.asyncUnimplementedUnaryCall"), source);
+      assertFalse(source.contains("NotOverriddenException"), source);
+      assertFalse(source.contains("BlockingResponseWriter"), source);
+      assertFalse(source.contains("catch ("), source);
+      assertFalse(source.contains("dispatcher.dispatch("), source);
+      assertFalse(source.contains("ServerCalls.asyncUnimplementedUnaryCall"), source);
+    }
   }
 
   @Test
