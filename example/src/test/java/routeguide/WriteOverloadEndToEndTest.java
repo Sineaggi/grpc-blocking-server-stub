@@ -2,7 +2,7 @@ package routeguide;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import io.github.sineaggi.grpc.bss.runtime.BlockingResponseWriter;
+import io.github.sineaggi.grpc.bss.runtime.BlockingServerCall;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.StatusException;
@@ -42,7 +42,7 @@ class WriteOverloadEndToEndTest {
                 .build());
 
     @Override
-    public void listFeatures(Rectangle request, BlockingResponseWriter<Feature> writer)
+    public void listFeatures(Rectangle request, BlockingServerCall<?, Feature> call)
         throws StatusException {
       Point lo = request.getLo();
       Point hi = request.getHi();
@@ -52,7 +52,7 @@ class WriteOverloadEndToEndTest {
             && p.getLatitude() <= hi.getLatitude()
             && p.getLongitude() >= lo.getLongitude()
             && p.getLongitude() <= hi.getLongitude()) {
-          writer.write(feature);
+          call.write(feature);
         }
       }
     }
