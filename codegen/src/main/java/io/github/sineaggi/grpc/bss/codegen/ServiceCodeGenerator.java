@@ -2,6 +2,7 @@ package io.github.sineaggi.grpc.bss.codegen;
 
 import com.google.protobuf.Descriptors;
 import com.squareup.javapoet.ClassName;
+import com.squareup.javapoet.CodeBlock;
 import com.squareup.javapoet.FieldSpec;
 import com.squareup.javapoet.JavaFile;
 import com.squareup.javapoet.MethodSpec;
@@ -13,34 +14,39 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.lang.model.element.Modifier;
 
+/**
+ * Emits {@code <Service>BlockingGrpc}: a {@code BlockingService} interface of default methods
+ * (the blocking analogue of grpc-java's generated {@code AsyncService}), a thin {@code
+ * <Service>BlockingImplBase} that is a {@code BindableService}, and a static {@code bindService}
+ * that builds the {@code ServerServiceDefinition} from the runtime's {@code BlockingServerCalls}
+ * factories, the way grpc-kotlin's generated {@code bindService} does. All dispatch and
+ * exception mapping lives in the runtime; nothing here references the upstream {@code ImplBase}
+ * or {@code AsyncService}, only the upstream method and service descriptors.
+ */
 public final class ServiceCodeGenerator {
 
-  private static final ClassName STATUS = ClassName.get("io.grpc", "Status");
+  private static final String RUNTIME_PACKAGE = "io.github.sineaggi.grpc.bss.runtime";
+
   private static final ClassName STATUS_EXCEPTION = ClassName.get("io.grpc", "StatusException");
-  private static final ClassName STATUS_RUNTIME_EXCEPTION =
-      ClassName.get("io.grpc", "StatusRuntimeException");
-  private static final ClassName CANCELLATION_EXCEPTION =
-      ClassName.get("java.util.concurrent", "CancellationException");
-  private static final ClassName STREAM_OBSERVER = ClassName.get("io.grpc.stub", "StreamObserver");
+  private static final ClassName BINDABLE_SERVICE = ClassName.get("io.grpc", "BindableService");
+  private static final ClassName SERVER_SERVICE_DEFINITION =
+      ClassName.get("io.grpc", "ServerServiceDefinition");
   private static final ClassName ITERATOR = ClassName.get("java.util", "Iterator");
+  private static final ClassName THREAD_FACTORY =
+      ClassName.get("java.util.concurrent", "ThreadFactory");
   private static final ClassName BLOCKING_SERVER_CALL =
-      ClassName.get("io.github.sineaggi.grpc.bss.runtime", "BlockingServerCall");
-  private static final ClassName THREAD_FACTORY = ClassName.get("java.util.concurrent", "ThreadFactory");
-  private static final ClassName REJECTED_EXECUTION_EXCEPTION =
-      ClassName.get("java.util.concurrent", "RejectedExecutionException");
+      ClassName.get(RUNTIME_PACKAGE, "BlockingServerCall");
+  private static final ClassName BLOCKING_SERVER_CALLS =
+      ClassName.get(RUNTIME_PACKAGE, "BlockingServerCalls");
   private static final ClassName BLOCKING_CALL_DISPATCHER =
-      ClassName.get("io.github.sineaggi.grpc.bss.runtime", "BlockingCallDispatcher");
-  private static final ClassName NOT_OVERRIDDEN_EXCEPTION =
-      ClassName.get("io.github.sineaggi.grpc.bss.runtime", "NotOverriddenException");
-  private static final ClassName SERVER_CALLS = ClassName.get("io.grpc.stub", "ServerCalls");
-  private static final ClassName BLOCKING_RESPONSE_WRITER =
-      ClassName.get("io.github.sineaggi.grpc.bss.runtime", "BlockingResponseWriter");
+      ClassName.get(RUNTIME_PACKAGE, "BlockingCallDispatcher");
   private static final ClassName NULL_MARKED =
       ClassName.get("org.jspecify.annotations", "NullMarked");
   private static final ClassName GRPC_GENERATED =
       ClassName.get("io.grpc.stub.annotations", "GrpcGenerated");
   private static final ClassName PROTOBUF_GENERATED =
       ClassName.get("com.google.protobuf", "Generated");
+  private static final TypeName WILDCARD = WildcardTypeName.subtypeOf(TypeName.OBJECT);
 
   private final GeneratorOptions options;
 
@@ -61,115 +67,84 @@ public final class ServiceCodeGenerator {
     return results;
   }
 
-  private static String methodDescriptorAccessor(String protoMethodName) {
-    return "get" + protoMethodName + "Method";
-  }
-
-  /**
-   * Appends the standard catch chain (shared by every call shape) to a method builder whose
-   * current control flow is the {@code try} block guarding a call into user-overridden code, and
-   * closes that {@code try}. Order matters: {@code NotOverriddenException} and {@code
-   * CancellationException} and {@code StatusRuntimeException} are all {@link RuntimeException}
-   * subtypes, so they must precede the generic {@code RuntimeException} catch-all.
-   *
-   * <p>{@code InterruptedException} is caught alongside {@code CancellationException} for the
-   * same reason: it's how {@code BlockingCallDispatcher} bridges a canceled RPC's Context to the
-   * dispatched thread, so a user override that blocks directly (e.g. {@code Thread.sleep}) and
-   * lets it propagate gets the same {@code Status.CANCELLED} treatment as the cooperative
-   * checkpoints in {@code BlockingServerCall}/{@code BlockingResponseWriter} already give it.
-   *
-   * <p>A bare {@code RuntimeException} (or any other unchecked exception with no embedded {@link
-   * io.grpc.Status}) maps through {@code Status.fromThrowable(e)}, which falls back to {@code
-   * Status.UNKNOWN} with the exception as its cause -- not a hardcoded {@code Status.INTERNAL} --
-   * so that a downstream {@code ServerInterceptor} can still remap it to something more specific
-   * (this mirrors grpc-kotlin's {@code ServerCalls.serverCallListener} exception handling).
-   * {@code StatusException}/{@code StatusRuntimeException} are passed through unchanged via {@code
-   * responseObserver.onError(e)} so their original status (and any trailers) survive intact,
-   * rather than being reconstructed and losing that information.
-   *
-   * <p>{@code Error} gets its own catch, last and broader than the {@code RuntimeException}
-   * catch-all: report it as {@code Status.UNKNOWN} the same way, but then rethrow it rather than
-   * swallowing it. Dispatching onto {@code BlockingCallDispatcher}'s own thread steps outside
-   * grpc-java's own {@code catch (Throwable t)} safety net around invoking a service method (see
-   * {@code ServerImpl.JumpToApplicationThreadServerStreamListener.internalClose}), which would
-   * otherwise be what turns an escaped {@code Error} into a real status instead of an RPC that
-   * just hangs. Rethrowing after reporting mirrors grpc-java's own "close, then rethrow" pattern
-   * (see {@code ServerCallImpl.sendMessageInternal}'s {@code catch (Error e)}) so the RPC still
-   * resolves for the client without suppressing whatever visibility the JVM's default
-   * uncaught-exception handling on the dispatched thread would otherwise have given it.
-   */
-  private static MethodSpec.Builder addStandardCatchBlocks(
-      MethodSpec.Builder builder, ClassName grpcClassName, String protoMethodName) {
-    return builder
-        .nextControlFlow("catch ($T e)", NOT_OVERRIDDEN_EXCEPTION)
-        .addStatement(
-            "$T.asyncUnimplementedUnaryCall($T."
-                + methodDescriptorAccessor(protoMethodName)
-                + "(), responseObserver)",
-            SERVER_CALLS,
-            grpcClassName)
-        .nextControlFlow("catch ($T e)", CANCELLATION_EXCEPTION)
-        .addStatement(
-            "responseObserver.onError($T.CANCELLED.withCause(e).asRuntimeException())", STATUS)
-        .nextControlFlow("catch ($T e)", InterruptedException.class)
-        .addStatement("$T.currentThread().interrupt()", Thread.class)
-        .addStatement(
-            "responseObserver.onError($T.CANCELLED.withCause(e).asRuntimeException())", STATUS)
-        .nextControlFlow("catch ($T e)", STATUS_EXCEPTION)
-        .addStatement("responseObserver.onError(e)")
-        .nextControlFlow("catch ($T e)", STATUS_RUNTIME_EXCEPTION)
-        .addStatement("responseObserver.onError(e)")
-        .nextControlFlow("catch ($T e)", RuntimeException.class)
-        .addStatement("responseObserver.onError($T.fromThrowable(e).asRuntimeException())", STATUS)
-        .nextControlFlow("catch ($T e)", Error.class)
-        .addStatement("responseObserver.onError($T.fromThrowable(e).asRuntimeException())", STATUS)
-        .addStatement("throw e")
-        .endControlFlow();
-  }
-
   private JavaFile generateService(
       Descriptors.FileDescriptor file, String javaPackage, Descriptors.ServiceDescriptor service) {
     String serviceName = service.getName();
     ClassName grpcClassName = JavaNames.serviceGrpcClassName(file, serviceName);
-    ClassName implBaseSuper = grpcClassName.nestedClass(serviceName + "ImplBase");
+    ClassName blockingGrpcClassName = JavaNames.blockingGrpcClassName(file, serviceName);
+    ClassName blockingServiceName = blockingGrpcClassName.nestedClass("BlockingService");
 
-    List<MethodSpec> methods = new ArrayList<>();
+    TypeSpec.Builder serviceInterface =
+        TypeSpec.interfaceBuilder("BlockingService").addModifiers(Modifier.PUBLIC);
+    CodeBlock.Builder bindBody =
+        CodeBlock.builder()
+            .add(
+                "return $T.builder($T.getServiceDescriptor())$>$>",
+                SERVER_SERVICE_DEFINITION,
+                grpcClassName);
+
     for (Descriptors.MethodDescriptor method : service.getMethods()) {
-      String protoMethodName = method.getName();
-      String methodJavaName = JavaNames.methodJavaName(protoMethodName);
+      String accessor = "get" + method.getName() + "Method";
+      String name = JavaNames.methodJavaName(method.getName());
       ClassName requestType = JavaNames.messageClassName(method.getInputType());
       ClassName responseType = JavaNames.messageClassName(method.getOutputType());
       boolean clientStreaming = method.isClientStreaming();
       boolean serverStreaming = method.isServerStreaming();
+      String factory;
       if (clientStreaming && serverStreaming) {
-        methods.add(
-            bidiOverride(grpcClassName, protoMethodName, methodJavaName, requestType, responseType));
-        methods.add(bidiAbstract(methodJavaName, requestType, responseType));
+        serviceInterface.addMethod(
+            bidiDefault(grpcClassName, accessor, name, requestType, responseType));
+        factory = "bidiStreamingServerMethodDefinition";
       } else if (clientStreaming) {
-        methods.add(
-            clientStreamingOverride(
-                grpcClassName, protoMethodName, methodJavaName, requestType, responseType));
-        methods.add(clientStreamingAbstract(methodJavaName, requestType, responseType));
+        serviceInterface.addMethod(
+            clientStreamingDefault(grpcClassName, accessor, name, requestType, responseType));
+        factory = "clientStreamingServerMethodDefinition";
       } else if (serverStreaming) {
-        methods.add(
-            serverStreamingOverride(
-                grpcClassName, protoMethodName, methodJavaName, requestType, responseType));
-        methods.add(serverStreamingAbstract(methodJavaName, requestType, responseType));
-        methods.add(serverStreamingWriterAbstract(methodJavaName, requestType, responseType));
+        serviceInterface.addMethod(
+            serverStreamingIteratorDefault(
+                grpcClassName, accessor, name, requestType, responseType));
+        serviceInterface.addMethod(serverStreamingCallDefault(name, requestType, responseType));
+        factory = "serverStreamingServerMethodDefinition";
       } else {
-        methods.add(
-            unaryOverride(grpcClassName, protoMethodName, methodJavaName, requestType, responseType));
-        methods.add(unaryAbstract(methodJavaName, requestType, responseType));
+        serviceInterface.addMethod(
+            unaryDefault(grpcClassName, accessor, name, requestType, responseType));
+        factory = "unaryServerMethodDefinition";
       }
+      // The method reference resolves against the functional interface's arity and parameter
+      // types; for server streaming that selects the two-argument handle overload.
+      bindBody.add(
+          "\n.addMethod($T.$L(dispatcher, $T.$L(), service::$N))",
+          BLOCKING_SERVER_CALLS,
+          factory,
+          grpcClassName,
+          accessor,
+          name);
     }
+    bindBody.add("\n.build();\n$<$<");
 
-    // Every call shape now dispatches its body onto a thread from the injected ThreadFactory (see
-    // BlockingCallDispatcher), both so blocking work never occupies grpc's own call-handling
-    // executor and so cancellation can interrupt that thread independently of grpc's threadpool.
+    MethodSpec publicBind =
+        MethodSpec.methodBuilder("bindService")
+            .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+            .returns(SERVER_SERVICE_DEFINITION)
+            .addParameter(blockingServiceName, "service")
+            .addParameter(THREAD_FACTORY, "threadFactory")
+            .addStatement(
+                "return bindService(service, new $T(threadFactory))", BLOCKING_CALL_DISPATCHER)
+            .build();
+    MethodSpec privateBind =
+        MethodSpec.methodBuilder("bindService")
+            .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+            .returns(SERVER_SERVICE_DEFINITION)
+            .addParameter(blockingServiceName, "service")
+            .addParameter(BLOCKING_CALL_DISPATCHER, "dispatcher")
+            .addCode(bindBody.build())
+            .build();
+
     TypeSpec.Builder implBaseBuilder =
         TypeSpec.classBuilder(serviceName + "BlockingImplBase")
             .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.ABSTRACT)
-            .superclass(implBaseSuper)
+            .addSuperinterface(BINDABLE_SERVICE)
+            .addSuperinterface(blockingServiceName)
             .addField(
                 FieldSpec.builder(
                         BLOCKING_CALL_DISPATCHER, "dispatcher", Modifier.PRIVATE, Modifier.FINAL)
@@ -177,19 +152,25 @@ public final class ServiceCodeGenerator {
             .addMethod(
                 MethodSpec.constructorBuilder()
                     .addModifiers(Modifier.PROTECTED)
+                    .addStatement("this.dispatcher = new $T()", BLOCKING_CALL_DISPATCHER)
+                    .build())
+            .addMethod(
+                MethodSpec.constructorBuilder()
+                    .addModifiers(Modifier.PROTECTED)
                     .addParameter(THREAD_FACTORY, "threadFactory")
                     .addStatement("this.dispatcher = new $T(threadFactory)", BLOCKING_CALL_DISPATCHER)
+                    .build())
+            .addMethod(
+                MethodSpec.methodBuilder("bindService")
+                    .addAnnotation(Override.class)
+                    .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
+                    .returns(SERVER_SERVICE_DEFINITION)
+                    .addStatement("return $T.bindService(this, dispatcher)", blockingGrpcClassName)
                     .build());
-
-    implBaseBuilder.addMethods(methods);
-
-    // @NullMarked goes on the top-level class only: its scope covers the nested ImplBase. The
-    // "generated" marker goes on both, because the nested ImplBase is its own class file and is
-    // where every generated method body lives -- coverage tools such as JaCoCo only consult the
-    // annotations of the class they are analysing, so a marker on the wrapper alone would
-    // exclude nothing that matters.
+    // The "generated" marker goes on the base class as well as the wrapper: it is its own class
+    // file, and coverage tools such as JaCoCo only consult the annotations of the class they are
+    // analysing. The interface carries none, matching upstream's AsyncService.
     addGeneratedMarker(implBaseBuilder);
-    TypeSpec implBase = implBaseBuilder.build();
 
     TypeSpec.Builder wrapperBuilder =
         TypeSpec.classBuilder(serviceName + "BlockingGrpc")
@@ -201,7 +182,10 @@ public final class ServiceCodeGenerator {
     TypeSpec wrapper =
         wrapperBuilder
             .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
-            .addType(implBase)
+            .addMethod(publicBind)
+            .addMethod(privateBind)
+            .addType(serviceInterface.build())
+            .addType(implBaseBuilder.build())
             .build();
 
     return JavaFile.builder(javaPackage, wrapper).build();
@@ -220,181 +204,87 @@ public final class ServiceCodeGenerator {
     }
   }
 
-  private MethodSpec unaryOverride(
+  /** An interface default with the shared throws clause; JavaPoet prints PUBLIC+DEFAULT as {@code default}. */
+  private static MethodSpec.Builder defaultMethod(String name) {
+    return MethodSpec.methodBuilder(name)
+        .addModifiers(Modifier.PUBLIC, Modifier.DEFAULT)
+        .addException(STATUS_EXCEPTION)
+        .addException(InterruptedException.class);
+  }
+
+  private static MethodSpec unimplemented(
+      MethodSpec.Builder builder, ClassName grpcClassName, String accessor) {
+    return builder
+        .addStatement(
+            "throw $T.unimplementedCall($T.$L())", BLOCKING_SERVER_CALLS, grpcClassName, accessor)
+        .build();
+  }
+
+  private static MethodSpec unaryDefault(
       ClassName grpcClassName,
-      String protoMethodName,
+      String accessor,
       String name,
       TypeName requestType,
       TypeName responseType) {
-    MethodSpec.Builder builder =
-        MethodSpec.methodBuilder(name)
-            .addAnnotation(Override.class)
-            .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-            .addParameter(requestType, "request")
-            .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
-            .beginControlFlow("try")
-            .beginControlFlow("dispatcher.dispatch(() ->")
-            .beginControlFlow("try")
-            .addStatement("responseObserver.onNext($N(request))", name)
-            .addStatement("responseObserver.onCompleted()");
-    addStandardCatchBlocks(builder, grpcClassName, protoMethodName);
-    return builder
-        .endControlFlow(")")
-        .nextControlFlow("catch ($T e)", REJECTED_EXECUTION_EXCEPTION)
-        .addStatement("responseObserver.onError($T.UNAVAILABLE.withCause(e).asRuntimeException())", STATUS)
-        .endControlFlow()
-        .build();
+    return unimplemented(
+        defaultMethod(name).returns(responseType).addParameter(requestType, "request"),
+        grpcClassName,
+        accessor);
   }
 
-  private MethodSpec unaryAbstract(String name, TypeName requestType, TypeName responseType) {
-    return MethodSpec.methodBuilder(name)
-        .addModifiers(Modifier.PUBLIC)
-        .returns(responseType)
-        .addParameter(requestType, "request")
-        .addException(STATUS_EXCEPTION)
-        .addException(InterruptedException.class)
-        .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
-        .build();
-  }
-
-  private MethodSpec serverStreamingOverride(
+  private static MethodSpec serverStreamingIteratorDefault(
       ClassName grpcClassName,
-      String protoMethodName,
+      String accessor,
       String name,
       TypeName requestType,
       TypeName responseType) {
-    TypeName writerType = ParameterizedTypeName.get(BLOCKING_RESPONSE_WRITER, responseType);
-    MethodSpec.Builder builder =
-        MethodSpec.methodBuilder(name)
-            .addAnnotation(Override.class)
-            .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-            .addParameter(requestType, "request")
-            .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
-            // BlockingResponseWriter's constructor calls setOnReadyHandler(), which grpc only
-            // allows during the initial call to the service method, before it returns -- so it
-            // must be built here, before dispatch(), not inside the dispatched lambda.
-            .addStatement("$T writer = new $T<>(responseObserver)", writerType, BLOCKING_RESPONSE_WRITER)
-            .beginControlFlow("try")
-            .beginControlFlow("dispatcher.dispatch(() ->")
-            .beginControlFlow("try")
-            .addStatement("$N(request, writer)", name)
-            .addStatement("responseObserver.onCompleted()");
-    addStandardCatchBlocks(builder, grpcClassName, protoMethodName);
-    return builder
-        .endControlFlow(")")
-        .nextControlFlow("catch ($T e)", REJECTED_EXECUTION_EXCEPTION)
-        .addStatement("responseObserver.onError($T.UNAVAILABLE.withCause(e).asRuntimeException())", STATUS)
-        .endControlFlow()
-        .build();
+    return unimplemented(
+        defaultMethod(name)
+            .returns(ParameterizedTypeName.get(ITERATOR, responseType))
+            .addParameter(requestType, "request"),
+        grpcClassName,
+        accessor);
   }
 
-  private MethodSpec serverStreamingAbstract(String name, TypeName requestType, TypeName responseType) {
-    return MethodSpec.methodBuilder(name)
-        .addModifiers(Modifier.PUBLIC)
-        .returns(ParameterizedTypeName.get(ITERATOR, responseType))
-        .addParameter(requestType, "request")
-        .addException(STATUS_EXCEPTION)
-        .addException(InterruptedException.class)
-        .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
-        .build();
-  }
-
-  private MethodSpec serverStreamingWriterAbstract(
+  /** The overload the bridge invokes; its default drains the iterator overload. */
+  private static MethodSpec serverStreamingCallDefault(
       String name, TypeName requestType, TypeName responseType) {
     TypeName iteratorOfResponse = ParameterizedTypeName.get(ITERATOR, responseType);
-    return MethodSpec.methodBuilder(name)
-        .addModifiers(Modifier.PUBLIC)
+    return defaultMethod(name)
         .addParameter(requestType, "request")
-        .addParameter(ParameterizedTypeName.get(BLOCKING_RESPONSE_WRITER, responseType), "writer")
-        .addException(STATUS_EXCEPTION)
-        .addException(InterruptedException.class)
+        .addParameter(ParameterizedTypeName.get(BLOCKING_SERVER_CALL, WILDCARD, responseType), "call")
         .addStatement("$T it = $N(request)", iteratorOfResponse, name)
         .beginControlFlow("while (it.hasNext())")
-        .addStatement("writer.write(it.next())")
+        .addStatement("call.write(it.next())")
         .endControlFlow()
         .build();
   }
 
-  private MethodSpec clientStreamingOverride(
+  private static MethodSpec clientStreamingDefault(
       ClassName grpcClassName,
-      String protoMethodName,
+      String accessor,
       String name,
       TypeName requestType,
       TypeName responseType) {
-    TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
-    MethodSpec.Builder builder =
-        MethodSpec.methodBuilder(name)
-            .addAnnotation(Override.class)
-            .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-            .returns(ParameterizedTypeName.get(STREAM_OBSERVER, requestType))
-            .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
-            .addStatement("$T call = new $T<>(responseObserver)", callType, BLOCKING_SERVER_CALL)
-            .beginControlFlow("try")
-            .beginControlFlow("dispatcher.dispatch(() ->")
-            .beginControlFlow("try")
-            .addStatement("responseObserver.onNext($N(call))", name)
-            .addStatement("responseObserver.onCompleted()");
-    addStandardCatchBlocks(builder, grpcClassName, protoMethodName);
-    return builder
-        .endControlFlow(")")
-        .nextControlFlow("catch ($T e)", REJECTED_EXECUTION_EXCEPTION)
-        .addStatement("responseObserver.onError($T.UNAVAILABLE.withCause(e).asRuntimeException())", STATUS)
-        .endControlFlow()
-        .addStatement("return call")
-        .build();
+    return unimplemented(
+        defaultMethod(name)
+            .returns(responseType)
+            .addParameter(ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, WILDCARD), "call"),
+        grpcClassName,
+        accessor);
   }
 
-  private MethodSpec clientStreamingAbstract(String name, TypeName requestType, TypeName responseType) {
-    TypeName callType =
-        ParameterizedTypeName.get(
-            BLOCKING_SERVER_CALL, requestType, WildcardTypeName.subtypeOf(TypeName.OBJECT));
-    return MethodSpec.methodBuilder(name)
-        .addModifiers(Modifier.PUBLIC)
-        .returns(responseType)
-        .addParameter(callType, "call")
-        .addException(STATUS_EXCEPTION)
-        .addException(InterruptedException.class)
-        .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
-        .build();
-  }
-
-  private MethodSpec bidiOverride(
+  private static MethodSpec bidiDefault(
       ClassName grpcClassName,
-      String protoMethodName,
+      String accessor,
       String name,
       TypeName requestType,
       TypeName responseType) {
-    TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
-    MethodSpec.Builder builder =
-        MethodSpec.methodBuilder(name)
-            .addAnnotation(Override.class)
-            .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-            .returns(ParameterizedTypeName.get(STREAM_OBSERVER, requestType))
-            .addParameter(ParameterizedTypeName.get(STREAM_OBSERVER, responseType), "responseObserver")
-            .addStatement("$T call = new $T<>(responseObserver)", callType, BLOCKING_SERVER_CALL)
-            .beginControlFlow("try")
-            .beginControlFlow("dispatcher.dispatch(() ->")
-            .beginControlFlow("try")
-            .addStatement("$N(call)", name)
-            .addStatement("responseObserver.onCompleted()");
-    addStandardCatchBlocks(builder, grpcClassName, protoMethodName);
-    return builder
-        .endControlFlow(")")
-        .nextControlFlow("catch ($T e)", REJECTED_EXECUTION_EXCEPTION)
-        .addStatement("responseObserver.onError($T.UNAVAILABLE.withCause(e).asRuntimeException())", STATUS)
-        .endControlFlow()
-        .addStatement("return call")
-        .build();
-  }
-
-  private MethodSpec bidiAbstract(String name, TypeName requestType, TypeName responseType) {
-    TypeName callType = ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType);
-    return MethodSpec.methodBuilder(name)
-        .addModifiers(Modifier.PUBLIC)
-        .addParameter(callType, "call")
-        .addException(STATUS_EXCEPTION)
-        .addException(InterruptedException.class)
-        .addStatement("throw $T.INSTANCE", NOT_OVERRIDDEN_EXCEPTION)
-        .build();
+    return unimplemented(
+        defaultMethod(name)
+            .addParameter(
+                ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, responseType), "call"),
+        grpcClassName,
+        accessor);
   }
 }

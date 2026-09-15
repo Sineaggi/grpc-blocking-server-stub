@@ -140,129 +140,103 @@ class ServiceCodeGeneratorTest {
   }
 
   @Test
-  void generate_unaryMethod_hasBlockingOverrideAndDefaultMethod() {
-    JavaFile file = new ServiceCodeGenerator().generate(greeterFile()).get(0);
-    String source = file.toString();
+  void generate_unaryMethod_isAnInterfaceDefaultBoundThroughBlockingServerCalls() {
+    String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
 
     assertTrue(source.contains("package helloworld;"), source);
-    assertTrue(source.contains("class GreeterBlockingGrpc"), source);
+    assertTrue(source.contains("public final class GreeterBlockingGrpc {"), source);
+    assertTrue(source.contains("public interface BlockingService {"), source);
+    assertTrue(source.contains("default HelloReply sayHello(HelloRequest request)"), source);
+    assertTrue(source.contains("throws StatusException,"), source);
     assertTrue(
-        source.contains("class GreeterBlockingImplBase extends GreeterGrpc.GreeterImplBase"),
+        source.contains(
+            "throw BlockingServerCalls.unimplementedCall(GreeterGrpc.getSayHelloMethod());"),
         source);
     assertTrue(
         source.contains(
-            "public final void sayHello(HelloRequest request, StreamObserver<HelloReply> responseObserver)"),
+            ".addMethod(BlockingServerCalls.unaryServerMethodDefinition(dispatcher,"
+                + " GreeterGrpc.getSayHelloMethod(), service::sayHello))"),
         source);
-    assertTrue(source.contains("dispatcher.dispatch(() -> {"), source);
-    assertTrue(source.contains("responseObserver.onNext(sayHello(request));"), source);
-    assertTrue(source.contains("responseObserver.onCompleted();"), source);
-    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
+  }
+
+  @Test
+  void generate_implBase_isABindableServiceNotAnUpstreamImplBase() {
+    String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
+
     assertTrue(
         source.contains(
-            "ServerCalls.asyncUnimplementedUnaryCall(GreeterGrpc.getSayHelloMethod(), responseObserver);"),
+            "public abstract static class GreeterBlockingImplBase implements BindableService,"
+                + " BlockingService {"),
         source);
-    assertTrue(source.contains("} catch (CancellationException e) {"), source);
-    assertTrue(
-        source.contains(
-            "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("} catch (InterruptedException e) {"), source);
-    assertTrue(source.contains("Thread.currentThread().interrupt();"), source);
-    assertTrue(source.contains("} catch (StatusException e) {"), source);
-    assertTrue(source.contains("responseObserver.onError(e);"), source);
-    assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
-    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
-    assertTrue(
-        source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("} catch (Error e) {"), source);
-    assertTrue(source.contains("throw e;"), source);
-    assertFalse(source.contains("Status.INTERNAL"), source);
-    assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
-    assertTrue(
-        source.contains(
-            "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
-        source);
-    assertTrue(
-        source.contains(
-            "public HelloReply sayHello(HelloRequest request) throws StatusException,"
-                + " InterruptedException {"),
-        source);
-    assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
-    assertFalse(source.contains("abstract HelloReply sayHello"), source);
+    assertFalse(source.contains("extends GreeterGrpc"), source);
+    assertFalse(source.contains("StreamObserver"), source);
     assertTrue(source.contains("private final BlockingCallDispatcher dispatcher;"), source);
+    assertTrue(source.contains("protected GreeterBlockingImplBase() {"), source);
+    assertTrue(source.contains("this.dispatcher = new BlockingCallDispatcher();"), source);
     assertTrue(
         source.contains("protected GreeterBlockingImplBase(ThreadFactory threadFactory) {"),
         source);
+    assertTrue(source.contains("this.dispatcher = new BlockingCallDispatcher(threadFactory);"), source);
+    assertTrue(source.contains("public final ServerServiceDefinition bindService() {"), source);
+    assertTrue(source.contains("return GreeterBlockingGrpc.bindService(this, dispatcher);"), source);
   }
 
   @Test
-  void generate_serverStreamingMethod_bridgeCallsWriterOverload() {
-    JavaFile file = new ServiceCodeGenerator().generate(routeGuideFile()).get(0);
-    String source = file.toString();
+  void generate_staticBindService_buildsTheDefinitionFromTheUpstreamDescriptor() {
+    String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
 
     assertTrue(
-        source.contains(
-            "public final void listFeatures(Rectangle request, StreamObserver<Feature> responseObserver)"),
+        source.contains("public static ServerServiceDefinition bindService(BlockingService service,"),
+        source);
+    assertTrue(
+        source.contains("return bindService(service, new BlockingCallDispatcher(threadFactory));"),
+        source);
+    assertTrue(
+        source.contains("private static ServerServiceDefinition bindService(BlockingService service,"),
         source);
     assertTrue(
         source.contains(
-            "BlockingResponseWriter<Feature> writer = new BlockingResponseWriter<>(responseObserver);"),
+            "return ServerServiceDefinition.builder(GreeterGrpc.getServiceDescriptor())"),
         source);
-    assertTrue(source.contains("listFeatures(request, writer);"), source);
-    assertTrue(source.contains("responseObserver.onCompleted();"), source);
-    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
-    assertTrue(
-        source.contains(
-            "ServerCalls.asyncUnimplementedUnaryCall(RouteGuideGrpc.getListFeaturesMethod(), responseObserver);"),
-        source);
-    assertTrue(source.contains("} catch (CancellationException e) {"), source);
-    assertTrue(
-        source.contains(
-            "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("} catch (InterruptedException e) {"), source);
-    assertTrue(source.contains("Thread.currentThread().interrupt();"), source);
-    assertTrue(source.contains("} catch (StatusException e) {"), source);
-    assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
-    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
-    assertTrue(
-        source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("} catch (Error e) {"), source);
-    assertTrue(source.contains("throw e;"), source);
-    assertFalse(source.contains("Status.INTERNAL"), source);
-    assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
-    assertTrue(
-        source.contains(
-            "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
-        source);
+    assertTrue(source.contains(".build();"), source);
   }
 
   @Test
-  void generate_serverStreamingMethod_hasIteratorAndWriterOverloads() {
-    JavaFile file = new ServiceCodeGenerator().generate(routeGuideFile()).get(0);
-    String source = file.toString();
+  void generate_neverEmitsTheOldBridgeMachinery() {
+    String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
 
+    assertFalse(source.contains("NotOverriddenException"), source);
+    assertFalse(source.contains("BlockingResponseWriter"), source);
+    assertFalse(source.contains("catch ("), source);
+    assertFalse(source.contains("dispatcher.dispatch("), source);
+    assertFalse(source.contains("ServerCalls.asyncUnimplementedUnaryCall"), source);
+  }
+
+  @Test
+  void generate_serverStreamingMethod_hasIteratorAndHandleDefaults() {
+    String source = new ServiceCodeGenerator().generate(routeGuideFile()).get(0).toString();
+
+    assertTrue(source.contains("default Iterator<Feature> listFeatures(Rectangle request)"), source);
     assertTrue(
         source.contains(
-            "public Iterator<Feature> listFeatures(Rectangle request) throws StatusException,\n"
-                + "        InterruptedException {"),
+            "throw BlockingServerCalls.unimplementedCall(RouteGuideGrpc.getListFeaturesMethod());"),
         source);
-    assertFalse(source.contains("abstract Iterator<Feature> listFeatures"), source);
     assertTrue(
         source.contains(
-            "public void listFeatures(Rectangle request, BlockingResponseWriter<Feature> writer) throws\n"
-                + "        StatusException, InterruptedException {"),
+            "default void listFeatures(Rectangle request, BlockingServerCall<?, Feature> call)"),
         source);
     assertTrue(source.contains("Iterator<Feature> it = listFeatures(request);"), source);
     assertTrue(source.contains("while (it.hasNext()) {"), source);
-    assertTrue(source.contains("writer.write(it.next());"), source);
-    assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
+    assertTrue(source.contains("call.write(it.next());"), source);
+    assertTrue(
+        source.contains(
+            ".addMethod(BlockingServerCalls.serverStreamingServerMethodDefinition(dispatcher,"
+                + " RouteGuideGrpc.getListFeaturesMethod(), service::listFeatures))"),
+        source);
   }
 
   @Test
-  void generate_clientStreamingMethod_getsBlockingOverride() {
+  void generate_clientStreamingMethod_takesAnInboundHandleWithWildcardResponse() {
     MethodDescriptorProto recordRoute =
         MethodDescriptorProto.newBuilder()
             .setName("RecordRoute")
@@ -287,62 +261,21 @@ class ServiceCodeGeneratorTest {
     String source = new ServiceCodeGenerator().generate(file).get(0).toString();
 
     assertTrue(
-        source.contains(
-            "public final StreamObserver<Point> recordRoute(StreamObserver<RouteSummary> responseObserver)"),
+        source.contains("default RouteSummary recordRoute(BlockingServerCall<Point, ?> call)"),
         source);
     assertTrue(
         source.contains(
-            "BlockingServerCall<Point, RouteSummary> call = new BlockingServerCall<>(responseObserver);"),
-        source);
-    assertTrue(source.contains("dispatcher.dispatch(() -> {"), source);
-    assertTrue(source.contains("responseObserver.onNext(recordRoute(call));"), source);
-    assertTrue(source.contains("responseObserver.onCompleted();"), source);
-    assertTrue(source.contains("} catch (CancellationException e) {"), source);
-    assertTrue(
-        source.contains(
-            "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("} catch (InterruptedException e) {"), source);
-    assertTrue(source.contains("Thread.currentThread().interrupt();"), source);
-    assertTrue(source.contains("} catch (StatusException e) {"), source);
-    assertTrue(source.contains("responseObserver.onError(e);"), source);
-    assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
-    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
-    assertTrue(
-        source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("} catch (Error e) {"), source);
-    assertTrue(source.contains("throw e;"), source);
-    assertFalse(source.contains("Status.INTERNAL"), source);
-    assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
-    assertTrue(
-        source.contains(
-            "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("return call;"), source);
-    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
-    assertTrue(
-        source.contains(
-            "ServerCalls.asyncUnimplementedUnaryCall(RouteGuideGrpc.getRecordRouteMethod(), responseObserver);"),
+            "throw BlockingServerCalls.unimplementedCall(RouteGuideGrpc.getRecordRouteMethod());"),
         source);
     assertTrue(
         source.contains(
-            "public RouteSummary recordRoute(BlockingServerCall<Point, ?> call) throws"
-                + " StatusException,\n        InterruptedException {"),
+            ".addMethod(BlockingServerCalls.clientStreamingServerMethodDefinition(dispatcher,"
+                + " RouteGuideGrpc.getRecordRouteMethod(), service::recordRoute))"),
         source);
-    assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
-    assertFalse(source.contains("abstract RouteSummary recordRoute"), source);
-    assertTrue(source.contains("private final BlockingCallDispatcher dispatcher;"), source);
-    assertFalse(source.contains("protected RouteGuideBlockingImplBase() {"), source);
-    assertFalse(source.contains("Thread.ofVirtual()"), source);
-    assertTrue(
-        source.contains("protected RouteGuideBlockingImplBase(ThreadFactory threadFactory) {"), source);
-    assertTrue(
-        source.contains("this.dispatcher = new BlockingCallDispatcher(threadFactory);"), source);
   }
 
   @Test
-  void generate_bidiStreamingMethod_getsBlockingOverride() {
+  void generate_bidiStreamingMethod_takesAFullyTypedHandle() {
     MethodDescriptorProto routeChat =
         MethodDescriptorProto.newBuilder()
             .setName("RouteChat")
@@ -367,65 +300,57 @@ class ServiceCodeGeneratorTest {
     String source = new ServiceCodeGenerator().generate(file).get(0).toString();
 
     assertTrue(
-        source.contains(
-            "public final StreamObserver<RouteNote> routeChat(StreamObserver<RouteNote> responseObserver)"),
+        source.contains("default void routeChat(BlockingServerCall<RouteNote, RouteNote> call)"),
         source);
     assertTrue(
         source.contains(
-            "BlockingServerCall<RouteNote, RouteNote> call = new BlockingServerCall<>(responseObserver);"),
+            "throw BlockingServerCalls.unimplementedCall(RouteGuideGrpc.getRouteChatMethod());"),
         source);
-    assertTrue(source.contains("dispatcher.dispatch(() -> {"), source);
-    assertTrue(source.contains("routeChat(call);"), source);
-    assertTrue(source.contains("responseObserver.onCompleted();"), source);
-    assertTrue(source.contains("} catch (NotOverriddenException e) {"), source);
     assertTrue(
         source.contains(
-            "ServerCalls.asyncUnimplementedUnaryCall(RouteGuideGrpc.getRouteChatMethod(), responseObserver);"),
+            ".addMethod(BlockingServerCalls.bidiStreamingServerMethodDefinition(dispatcher,"
+                + " RouteGuideGrpc.getRouteChatMethod(), service::routeChat))"),
         source);
-    assertTrue(source.contains("} catch (CancellationException e) {"), source);
-    assertTrue(
-        source.contains(
-            "responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("} catch (InterruptedException e) {"), source);
-    assertTrue(source.contains("Thread.currentThread().interrupt();"), source);
-    assertTrue(source.contains("} catch (StatusException e) {"), source);
-    assertTrue(source.contains("} catch (StatusRuntimeException e) {"), source);
-    assertTrue(source.contains("} catch (RuntimeException e) {"), source);
-    assertTrue(
-        source.contains("responseObserver.onError(Status.fromThrowable(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("} catch (Error e) {"), source);
-    assertTrue(source.contains("throw e;"), source);
-    assertFalse(source.contains("Status.INTERNAL"), source);
-    assertTrue(source.contains("} catch (RejectedExecutionException e) {"), source);
-    assertTrue(
-        source.contains(
-            "responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());"),
-        source);
-    assertTrue(source.contains("return call;"), source);
-    assertTrue(
-        source.contains(
-            "public void routeChat(BlockingServerCall<RouteNote, RouteNote> call) throws"
-                + " StatusException,\n        InterruptedException {"),
-        source);
-    assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
-    assertFalse(source.contains("abstract void routeChat"), source);
   }
 
   @Test
-  void generate_serviceWithoutClientStreamingMethods_stillGetsADispatcher() {
-    // Unary and server-streaming methods now dispatch onto their own thread too (not just
-    // client-streaming/bidi), both to keep blocking work off grpc's own call-handling executor
-    // and so cancellation can interrupt that thread independently of grpc's threadpool.
-    String unarySource = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
-    assertTrue(unarySource.contains("BlockingCallDispatcher"), unarySource);
-    assertTrue(unarySource.contains("dispatcher.dispatch(() -> {"), unarySource);
+  void generate_bindsMethodsInDescriptorOrder() {
+    MethodDescriptorProto first =
+        MethodDescriptorProto.newBuilder()
+            .setName("First")
+            .setInputType(".helloworld.HelloRequest")
+            .setOutputType(".helloworld.HelloReply")
+            .build();
+    MethodDescriptorProto second =
+        MethodDescriptorProto.newBuilder()
+            .setName("Second")
+            .setInputType(".helloworld.HelloRequest")
+            .setOutputType(".helloworld.HelloReply")
+            .setServerStreaming(true)
+            .build();
+    ServiceDescriptorProto greeter =
+        ServiceDescriptorProto.newBuilder()
+            .setName("Greeter")
+            .addMethod(first)
+            .addMethod(second)
+            .build();
+    FileDescriptorProto proto =
+        FileDescriptorProto.newBuilder()
+            .setName("helloworld.proto")
+            .setPackage("helloworld")
+            .setOptions(
+                FileOptions.newBuilder().setJavaPackage("helloworld").setJavaMultipleFiles(true))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloRequest"))
+            .addMessageType(DescriptorProto.newBuilder().setName("HelloReply"))
+            .addService(greeter)
+            .build();
+    FileDescriptor file = TestDescriptors.link(proto);
 
-    String serverStreamingSource =
-        new ServiceCodeGenerator().generate(routeGuideFile()).get(0).toString();
-    assertTrue(serverStreamingSource.contains("BlockingCallDispatcher"), serverStreamingSource);
-    assertTrue(serverStreamingSource.contains("dispatcher.dispatch(() -> {"), serverStreamingSource);
+    String source = new ServiceCodeGenerator().generate(file).get(0).toString();
+
+    int firstAt = source.indexOf("GreeterGrpc.getFirstMethod(), service::first");
+    int secondAt = source.indexOf("GreeterGrpc.getSecondMethod(), service::second");
+    assertTrue(firstAt >= 0 && secondAt > firstAt, source);
   }
 
   @Test
@@ -515,10 +440,7 @@ class ServiceCodeGeneratorTest {
 
     assertTrue(source.contains("import foo.bar.Req;"), source);
     assertTrue(source.contains("import foo.bar.Resp;"), source);
-    assertTrue(
-        source.contains(
-            "public final void doThing(Req request, StreamObserver<Resp> responseObserver)"),
-        source);
+    assertTrue(source.contains("default Resp doThing(Req request)"), source);
   }
 
   @Test
