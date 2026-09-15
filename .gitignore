@@ -12,3 +12,6 @@ build
 
 # Agent scratch space, not for the repo
 docs/superpowers
+
+# Subagent-driven-development workspace (ledger, briefs, review packages)
+.superpowers
