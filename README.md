@@ -283,6 +283,12 @@ PGP signing subkey) and reach Gradle as `ORG_GRADLE_PROJECT_*` environment varia
 property names a local `~/.gradle/gradle.properties` would use. Locally, `./gradlew
 nmcpPublishAggregationToCentralPortal` still stages a `USER_MANAGED` deployment for manual review.
 
+## Design alternatives
+
+Decisions where the trade-offs could reasonably go the other way, starting with whether server
+streaming should keep its two overloads or have one method plus `writeAll`, are written up in
+[ALTERNATIVES.md](ALTERNATIVES.md).
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
