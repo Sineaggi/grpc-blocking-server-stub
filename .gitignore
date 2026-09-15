@@ -15,3 +15,6 @@ docs/superpowers
 
 # Subagent-driven-development workspace (ledger, briefs, review packages)
 .superpowers
+
+# Linked worktrees created by Claude Code sessions
+.claude/worktrees
