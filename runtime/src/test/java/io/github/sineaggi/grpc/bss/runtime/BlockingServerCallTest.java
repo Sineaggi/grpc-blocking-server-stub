@@ -300,13 +300,15 @@ class BlockingServerCallTest {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
     BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     AtomicReference<String> readValue = new AtomicReference<>();
-    Thread reader = new Thread(() -> {
-      try {
-        readValue.set(call.read());
-      } catch (StatusException e) {
-        throw new RuntimeException(e);
-      }
-    });
+    Thread reader =
+        new Thread(
+            () -> {
+              try {
+                readValue.set(call.read());
+              } catch (StatusException e) {
+                throw new RuntimeException(e);
+              }
+            });
     reader.start();
     Thread.sleep(200);
     assertTrue(reader.isAlive(), "reader should still be blocked waiting for a value");
@@ -328,7 +330,8 @@ class BlockingServerCallTest {
   void read_requestsOneMoreMessageAfterEachSuccessfulConsumption() throws Exception {
     FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
     BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
-    resp.requestCalls.clear(); // isolate read()'s own request(1) calls from the constructor's primer
+    resp.requestCalls
+        .clear(); // isolate read()'s own request(1) calls from the constructor's primer
 
     call.onNext("a");
     call.read();

@@ -51,8 +51,9 @@ class StaticBindEndToEndTest {
   private ManagedChannel channel;
 
   /**
-   * grpc's own callback executor for the in-process server. JUnit closes it after {@code @AfterEach}
-   * (or the test's own finally block) has shut the server down, so nothing is queued on it by then.
+   * grpc's own callback executor for the in-process server. JUnit closes it after
+   * {@code @AfterEach} (or the test's own finally block) has shut the server down, so nothing is
+   * queued on it by then.
    */
   @AutoClose
   private final ExecutorService serverExecutor = Executors.newVirtualThreadPerTaskExecutor();
@@ -81,8 +82,7 @@ class StaticBindEndToEndTest {
   @Test
   void getFeature_implementedOnAPlainClass_isServed() {
     RouteGuideGrpc.RouteGuideBlockingStub client = RouteGuideGrpc.newBlockingStub(channel);
-    Feature feature =
-        client.getFeature(Point.newBuilder().setLatitude(1).setLongitude(2).build());
+    Feature feature = client.getFeature(Point.newBuilder().setLatitude(1).setLongitude(2).build());
     assertEquals("plain", feature.getName());
   }
 
@@ -116,6 +116,7 @@ class StaticBindEndToEndTest {
     StatusRuntimeException e = assertThrows(StatusRuntimeException.class, features::next);
     assertEquals(Status.Code.UNIMPLEMENTED, e.getStatus().getCode());
     assertEquals(
-        "Method routeguide.RouteGuide/ListFeatures is unimplemented", e.getStatus().getDescription());
+        "Method routeguide.RouteGuide/ListFeatures is unimplemented",
+        e.getStatus().getDescription());
   }
 }

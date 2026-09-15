@@ -15,13 +15,13 @@ import java.util.List;
 import javax.lang.model.element.Modifier;
 
 /**
- * Emits {@code <Service>BlockingGrpc}: a {@code BlockingService} interface of default methods
- * (the blocking analogue of grpc-java's generated {@code AsyncService}), a thin {@code
+ * Emits {@code <Service>BlockingGrpc}: a {@code BlockingService} interface of default methods (the
+ * blocking analogue of grpc-java's generated {@code AsyncService}), a thin {@code
  * <Service>BlockingImplBase} that is a {@code BindableService}, and a static {@code bindService}
  * that builds the {@code ServerServiceDefinition} from the runtime's {@code BlockingServerCalls}
- * factories, the way grpc-kotlin's generated {@code bindService} does. All dispatch and
- * exception mapping lives in the runtime; nothing here references the upstream {@code ImplBase}
- * or {@code AsyncService}, only the upstream method and service descriptors.
+ * factories, the way grpc-kotlin's generated {@code bindService} does. All dispatch and exception
+ * mapping lives in the runtime; nothing here references the upstream {@code ImplBase} or {@code
+ * AsyncService}, only the upstream method and service descriptors.
  */
 public final class ServiceCodeGenerator {
 
@@ -168,7 +168,8 @@ public final class ServiceCodeGenerator {
                 MethodSpec.constructorBuilder()
                     .addModifiers(Modifier.PROTECTED)
                     .addParameter(THREAD_FACTORY, "threadFactory")
-                    .addStatement("this.dispatcher = new $T(threadFactory)", BLOCKING_CALL_DISPATCHER)
+                    .addStatement(
+                        "this.dispatcher = new $T(threadFactory)", BLOCKING_CALL_DISPATCHER)
                     .build())
             .addMethod(
                 MethodSpec.methodBuilder("bindService")
@@ -219,7 +220,10 @@ public final class ServiceCodeGenerator {
     }
   }
 
-  /** An interface default with the shared throws clause; JavaPoet prints PUBLIC+DEFAULT as {@code default}. */
+  /**
+   * An interface default with the shared throws clause; JavaPoet prints PUBLIC+DEFAULT as {@code
+   * default}.
+   */
   private static MethodSpec.Builder defaultMethod(String name) {
     return MethodSpec.methodBuilder(name)
         .addModifiers(Modifier.PUBLIC, Modifier.DEFAULT)
@@ -267,7 +271,8 @@ public final class ServiceCodeGenerator {
     TypeName iteratorOfResponse = ParameterizedTypeName.get(ITERATOR, responseType);
     return defaultMethod(name)
         .addParameter(requestType, "request")
-        .addParameter(ParameterizedTypeName.get(BLOCKING_SERVER_CALL, WILDCARD, responseType), "call")
+        .addParameter(
+            ParameterizedTypeName.get(BLOCKING_SERVER_CALL, WILDCARD, responseType), "call")
         .addStatement("$T it = $N(request)", iteratorOfResponse, name)
         .beginControlFlow("while (it.hasNext())")
         .addStatement("call.write(it.next())")
@@ -284,7 +289,8 @@ public final class ServiceCodeGenerator {
     return unimplemented(
         defaultMethod(name)
             .returns(responseType)
-            .addParameter(ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, WILDCARD), "call"),
+            .addParameter(
+                ParameterizedTypeName.get(BLOCKING_SERVER_CALL, requestType, WILDCARD), "call"),
         grpcClassName,
         accessor);
   }

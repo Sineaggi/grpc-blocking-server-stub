@@ -32,7 +32,8 @@ class GeneratorOptionsTest {
   @Test
   void parse_generatedNone() {
     assertEquals(
-        GeneratorOptions.GeneratedMarker.NONE, GeneratorOptions.parse("generated=none").generated());
+        GeneratorOptions.GeneratedMarker.NONE,
+        GeneratorOptions.parse("generated=none").generated());
   }
 
   @Test

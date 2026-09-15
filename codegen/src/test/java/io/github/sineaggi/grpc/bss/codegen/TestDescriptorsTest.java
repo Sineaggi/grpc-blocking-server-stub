@@ -46,7 +46,6 @@ class TestDescriptorsTest {
     assertEquals("shared.User", linkedUser.findMessageTypeByName("User").getFullName());
     assertEquals(1, linkedUser.getDependencies().size());
     assertEquals(
-        "shared.Id",
-        linkedUser.getDependencies().get(0).findMessageTypeByName("Id").getFullName());
+        "shared.Id", linkedUser.getDependencies().get(0).findMessageTypeByName("Id").getFullName());
   }
 }

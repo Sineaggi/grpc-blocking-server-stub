@@ -24,8 +24,8 @@ import org.junit.jupiter.api.Test;
  * Proves that an {@link Error} escaping a service override still resolves the RPC (rather than
  * hanging forever) and is still rethrown on the dispatched thread afterward, matching grpc-java's
  * own "close, then rethrow" pattern for a {@code Throwable}/{@code Error} that escapes application
- * code (see {@code ServerImpl.JumpToApplicationThreadServerStreamListener.internalClose} and
- * {@code ServerCallImpl.sendMessageInternal}'s {@code catch (Error e)}).
+ * code (see {@code ServerImpl.JumpToApplicationThreadServerStreamListener.internalClose} and {@code
+ * ServerCallImpl.sendMessageInternal}'s {@code catch (Error e)}).
  */
 class ErrorHandlingEndToEndTest {
 
@@ -67,15 +67,15 @@ class ErrorHandlingEndToEndTest {
   }
 
   /**
-   * grpc's own callback executor for the in-process server. JUnit closes it after {@code @AfterEach}
-   * (or the test's own finally block) has shut the server down, so nothing is queued on it by then.
+   * grpc's own callback executor for the in-process server. JUnit closes it after
+   * {@code @AfterEach} (or the test's own finally block) has shut the server down, so nothing is
+   * queued on it by then.
    */
   @AutoClose
   private final ExecutorService serverExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
   @Test
-  void getFeature_throwsError_reportsUnknownAndStillPropagatesToUncaughtHandler()
-      throws Exception {
+  void getFeature_throwsError_reportsUnknownAndStillPropagatesToUncaughtHandler() throws Exception {
     CapturingThreadFactory threadFactory = new CapturingThreadFactory(Thread.ofVirtual().factory());
     String name = "error-" + System.nanoTime();
     Server server =

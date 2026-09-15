@@ -12,9 +12,9 @@ import org.jspecify.annotations.Nullable;
  * The blocking handle for every streaming RPC shape, the server mirror of grpc-java's {@code
  * BlockingClientCall}. For client-streaming and bidi calls ({@link #forInboundStream}) grpc pushes
  * inbound messages in through the package-private adapter {@link #inbound()} returns, on its own
- * callback thread, and the user's override pulls them out with {@link #read()} / {@link
- * #hasNext()} on the dispatched thread; for server-streaming calls ({@link #forOutboundOnly}) the
- * request arrived as a parameter and only {@link #write} is meaningful, which the {@code
+ * callback thread, and the user's override pulls them out with {@link #read()} / {@link #hasNext()}
+ * on the dispatched thread; for server-streaming calls ({@link #forOutboundOnly}) the request
+ * arrived as a parameter and only {@link #write} is meaningful, which the {@code
  * BlockingServerCall<?, RespT>} type expresses the same way {@code BlockingClientCall<?, RespT>}
  * does on the client.
  *
@@ -32,8 +32,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <ul>
  *   <li>Messages: with {@code disableAutoRequest()} and one {@code request(1)} per consumed
- *       message, grpc may deliver at most one unread message at a time. {@link #message} holds
- *       it.
+ *       message, grpc may deliver at most one unread message at a time. {@link #message} holds it.
  *   <li>Terminal: {@code onCompleted}/{@code onError} arrives at most once, and without a request,
  *       so it may land while a message is still unread. {@link #ended} (with {@link #error})
  *       records it.
@@ -104,10 +103,10 @@ public final class BlockingServerCall<ReqT, RespT> {
   }
 
   /**
-   * Blocks until the next inbound message is available and returns it, or returns {@code null}
-   * once the client has half-closed. Throws the call's status if it failed or was cancelled, and
-   * {@code CANCELLED} if the reading thread is interrupted while waiting (the interrupt flag is
-   * re-set). After the stream has ended, every further call keeps returning null or throwing.
+   * Blocks until the next inbound message is available and returns it, or returns {@code null} once
+   * the client has half-closed. Throws the call's status if it failed or was cancelled, and {@code
+   * CANCELLED} if the reading thread is interrupted while waiting (the interrupt flag is re-set).
+   * After the stream has ended, every further call keeps returning null or throwing.
    *
    * <p>Concurrent readers are tolerated (each message goes to exactly one of them), but a {@link
    * #hasNext()} followed by a {@code read()} is only meaningful within one thread.
@@ -156,8 +155,8 @@ public final class BlockingServerCall<ReqT, RespT> {
   }
 
   /**
-   * The observer grpc hands inbound messages to; reachable only through {@link #inbound()}, so
-   * user code holding the handle cannot inject messages into its own stream.
+   * The observer grpc hands inbound messages to; reachable only through {@link #inbound()}, so user
+   * code holding the handle cannot inject messages into its own stream.
    */
   StreamObserver<ReqT> inbound() {
     return inboundObserver;
@@ -220,12 +219,11 @@ public final class BlockingServerCall<ReqT, RespT> {
   }
 
   /**
-   * A delivery the protocol forbids. grpc closes the call when the exception escapes the
-   * callback, but nothing will ever complete this observer afterwards, so the violation has to
-   * terminate the stream for the reader as well -- otherwise a reader not wired through
-   * BlockingCallDispatcher (whose cancellation bridge would interrupt it) blocks forever.
-   * Message-first ordering still holds: an unread message is delivered before the status. Called
-   * with the lock held.
+   * A delivery the protocol forbids. grpc closes the call when the exception escapes the callback,
+   * but nothing will ever complete this observer afterwards, so the violation has to terminate the
+   * stream for the reader as well -- otherwise a reader not wired through BlockingCallDispatcher
+   * (whose cancellation bridge would interrupt it) blocks forever. Message-first ordering still
+   * holds: an unread message is delivered before the status. Called with the lock held.
    */
   private IllegalStateException violation(String description) {
     if (!ended) {

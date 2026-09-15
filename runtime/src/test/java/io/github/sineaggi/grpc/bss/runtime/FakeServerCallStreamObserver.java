@@ -69,7 +69,10 @@ class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> {
     }
   }
 
-  /** Whether anything has registered an onReadyHandler yet (BlockingResponseWriter does, in its constructor). */
+  /**
+   * Whether anything has registered an onReadyHandler yet (BlockingResponseWriter does, in its
+   * constructor).
+   */
   boolean hasOnReadyHandler() {
     return onReadyHandler.get() != null;
   }

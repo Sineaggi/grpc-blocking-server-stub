@@ -302,7 +302,8 @@ class BlockingServerCallsTest {
     // setOnReadyHandler is only legal before the service method returns, so the handle (whose
     // writer registers it) must exist even when dispatch is refused.
     TerminatingObserver<String> resp = new TerminatingObserver<>();
-    BlockingServerCalls.serverStreamingCall(dispatcher(DECLINING), "req", resp, (request, call) -> {});
+    BlockingServerCalls.serverStreamingCall(
+        dispatcher(DECLINING), "req", resp, (request, call) -> {});
     assertTrue(resp.hasOnReadyHandler());
     assertEquals(Status.Code.UNAVAILABLE, resp.errorStatus().getCode());
   }

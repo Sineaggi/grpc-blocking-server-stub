@@ -64,8 +64,9 @@ class WriteOverloadEndToEndTest {
   private ManagedChannel channel;
 
   /**
-   * grpc's own callback executor for the in-process server. JUnit closes it after {@code @AfterEach}
-   * (or the test's own finally block) has shut the server down, so nothing is queued on it by then.
+   * grpc's own callback executor for the in-process server. JUnit closes it after
+   * {@code @AfterEach} (or the test's own finally block) has shut the server down, so nothing is
+   * queued on it by then.
    */
   @AutoClose
   private final ExecutorService serverExecutor = Executors.newVirtualThreadPerTaskExecutor();

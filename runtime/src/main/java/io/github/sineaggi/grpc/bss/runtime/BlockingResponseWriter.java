@@ -7,7 +7,9 @@ import io.grpc.stub.StreamObserver;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
-/** Readiness-aware write path behind {@link BlockingServerCall#write}; not part of the public API. */
+/**
+ * Readiness-aware write path behind {@link BlockingServerCall#write}; not part of the public API.
+ */
 final class BlockingResponseWriter<RespT> {
 
   private final ServerCallStreamObserver<RespT> responseObserver;

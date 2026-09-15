@@ -25,8 +25,8 @@ public final class GeneratorOptions {
    */
   public enum GeneratedMarker {
     /**
-     * {@code @io.grpc.stub.annotations.GrpcGenerated}: on every consumer's classpath via
-     * grpc-stub, class-file retention, so bytecode tools such as JaCoCo see it.
+     * {@code @io.grpc.stub.annotations.GrpcGenerated}: on every consumer's classpath via grpc-stub,
+     * class-file retention, so bytecode tools such as JaCoCo see it.
      */
     GRPC,
     /**
@@ -66,8 +66,8 @@ public final class GeneratorOptions {
 
   /**
    * Parses the comma-separated {@code key=value} list. Blank entries (stray commas, surrounding
-   * whitespace) are ignored; keys and values are case-sensitive and lowercase; a repeated key
-   * takes its last value.
+   * whitespace) are ignored; keys and values are case-sensitive and lowercase; a repeated key takes
+   * its last value.
    */
   public static GeneratorOptions parse(String parameter) {
     Nullness nullness = DEFAULTS.nullness;

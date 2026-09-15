@@ -14,17 +14,16 @@ import java.util.concurrent.RejectedExecutionException;
  * Bridges from grpc-java's async {@link StreamObserver} server contract to plain blocking method
  * bodies, the way {@code io.grpc.stub.ServerCalls} bridges to async ones and {@code
  * io.grpc.kotlin.ServerCalls} to coroutines. Generated code calls the {@code
- * *ServerMethodDefinition} factories from its {@code bindService}; the observer-level {@code
- * *Call} methods are public so a hand-written async {@code ImplBase} can make a single method
- * blocking.
+ * *ServerMethodDefinition} factories from its {@code bindService}; the observer-level {@code *Call}
+ * methods are public so a hand-written async {@code ImplBase} can make a single method blocking.
  *
  * <p>Every method body is dispatched onto a thread from the {@link BlockingCallDispatcher} rather
- * than run on grpc's per-call executor: that executor is serialized per call, so a body blocking
- * on it would starve its own inbound messages and readiness signals.
+ * than run on grpc's per-call executor: that executor is serialized per call, so a body blocking on
+ * it would starve its own inbound messages and readiness signals.
  *
- * <p>The {@code responseObserver} handed to the three streaming bridges must be the one grpc
- * passed to the service method (a {@code ServerCallStreamObserver}), because the handle they build
- * takes over readiness and inbound flow control on it; {@link #unaryCall} has no such requirement.
+ * <p>The {@code responseObserver} handed to the three streaming bridges must be the one grpc passed
+ * to the service method (a {@code ServerCallStreamObserver}), because the handle they build takes
+ * over readiness and inbound flow control on it; {@link #unaryCall} has no such requirement.
  */
 public final class BlockingServerCalls {
 
@@ -34,9 +33,8 @@ public final class BlockingServerCalls {
   @FunctionalInterface
   public interface UnaryMethod<ReqT, RespT> {
     /**
-     * Handles one request and returns its response. Throwing {@link StatusException} fails the
-     * RPC with that exact status and trailers; any other throwable maps through the shared catch
-     * chain.
+     * Handles one request and returns its response. Throwing {@link StatusException} fails the RPC
+     * with that exact status and trailers; any other throwable maps through the shared catch chain.
      */
     RespT invoke(ReqT request) throws StatusException, InterruptedException;
   }
@@ -45,9 +43,9 @@ public final class BlockingServerCalls {
   @FunctionalInterface
   public interface ServerStreamingMethod<ReqT, RespT> {
     /**
-     * Handles one request, writing each response with {@code call.write(...)}. Returning
-     * completes the RPC; the request half of the handle is erased to {@code ?} because grpc
-     * already delivered the single request as a parameter.
+     * Handles one request, writing each response with {@code call.write(...)}. Returning completes
+     * the RPC; the request half of the handle is erased to {@code ?} because grpc already delivered
+     * the single request as a parameter.
      */
     void invoke(ReqT request, BlockingServerCall<?, RespT> call)
         throws StatusException, InterruptedException;
@@ -57,9 +55,9 @@ public final class BlockingServerCalls {
   @FunctionalInterface
   public interface ClientStreamingMethod<ReqT, RespT> {
     /**
-     * Reads the inbound messages with {@code call.read()} until it returns {@code null} (the
-     * client half-closed), then returns the single response. The response half of the handle is
-     * erased to {@code ?} because the response goes back as the return value.
+     * Reads the inbound messages with {@code call.read()} until it returns {@code null} (the client
+     * half-closed), then returns the single response. The response half of the handle is erased to
+     * {@code ?} because the response goes back as the return value.
      */
     RespT invoke(BlockingServerCall<ReqT, ?> call) throws StatusException, InterruptedException;
   }
@@ -68,8 +66,8 @@ public final class BlockingServerCalls {
   @FunctionalInterface
   public interface BidiStreamingMethod<ReqT, RespT> {
     /**
-     * Reads and writes on the same handle in whatever order the RPC needs; returning completes
-     * the RPC. Both halves of the handle stay live.
+     * Reads and writes on the same handle in whatever order the RPC needs; returning completes the
+     * RPC. Both halves of the handle stay live.
      */
     void invoke(BlockingServerCall<ReqT, RespT> call) throws StatusException, InterruptedException;
   }
@@ -127,13 +125,14 @@ public final class BlockingServerCalls {
 
   /**
    * Binds one bidi RPC: the definition generated {@code bindService} adds for a {@code rpc
-   * Foo(stream A) returns (stream B)} method. Each call runs {@code method} on a thread from
-   * {@code dispatcher}, completing the RPC when it returns.
+   * Foo(stream A) returns (stream B)} method. Each call runs {@code method} on a thread from {@code
+   * dispatcher}, completing the RPC when it returns.
    */
-  public static <ReqT, RespT> ServerMethodDefinition<ReqT, RespT> bidiStreamingServerMethodDefinition(
-      BlockingCallDispatcher dispatcher,
-      MethodDescriptor<ReqT, RespT> descriptor,
-      BidiStreamingMethod<ReqT, RespT> method) {
+  public static <ReqT, RespT>
+      ServerMethodDefinition<ReqT, RespT> bidiStreamingServerMethodDefinition(
+          BlockingCallDispatcher dispatcher,
+          MethodDescriptor<ReqT, RespT> descriptor,
+          BidiStreamingMethod<ReqT, RespT> method) {
     return ServerMethodDefinition.create(
         descriptor,
         ServerCalls.asyncBidiStreamingCall(
@@ -162,9 +161,9 @@ public final class BlockingServerCalls {
   }
 
   /**
-   * Bridges one server-streaming call: builds the write-only handle, then dispatches {@code
-   * method} onto a thread from {@code dispatcher} and completes when it returns. The handle is
-   * built before returning because {@code setOnReadyHandler} is only legal until then, so {@code
+   * Bridges one server-streaming call: builds the write-only handle, then dispatches {@code method}
+   * onto a thread from {@code dispatcher} and completes when it returns. The handle is built before
+   * returning because {@code setOnReadyHandler} is only legal until then, so {@code
    * responseObserver} must be the {@code ServerCallStreamObserver} grpc passed in.
    */
   public static <ReqT, RespT> void serverStreamingCall(
@@ -229,11 +228,11 @@ public final class BlockingServerCalls {
   }
 
   /**
-   * The status a not-overridden default method throws. One helper covers every shape because on
-   * the blocking side "unimplemented" is always just a thrown exception (upstream's streaming
-   * variant exists only to also return a no-op observer). Returned rather than thrown so a
-   * default method with a return type can write {@code throw unimplementedCall(...)}. The text
-   * matches {@code ServerCalls.asyncUnimplementedUnaryCall} exactly.
+   * The status a not-overridden default method throws. One helper covers every shape because on the
+   * blocking side "unimplemented" is always just a thrown exception (upstream's streaming variant
+   * exists only to also return a no-op observer). Returned rather than thrown so a default method
+   * with a return type can write {@code throw unimplementedCall(...)}. The text matches {@code
+   * ServerCalls.asyncUnimplementedUnaryCall} exactly.
    */
   public static StatusException unimplementedCall(MethodDescriptor<?, ?> method) {
     return Status.UNIMPLEMENTED
@@ -262,19 +261,19 @@ public final class BlockingServerCalls {
    * Order matters: {@code CancellationException} and {@code StatusRuntimeException} are {@link
    * RuntimeException} subtypes, so they must precede the generic {@code RuntimeException} clause.
    *
-   * <p>{@code InterruptedException} is caught alongside {@code CancellationException} because it
-   * is how {@link BlockingCallDispatcher} bridges a canceled RPC's Context to the dispatched
-   * thread: an override that blocks directly (e.g. {@code Thread.sleep}) and lets it propagate
-   * gets the same {@code Status.CANCELLED} as the cooperative checkpoints in {@link
-   * BlockingServerCall} already give it. The interrupt flag is re-set first, as a well-behaved
-   * catcher of InterruptedException should.
+   * <p>{@code InterruptedException} is caught alongside {@code CancellationException} because it is
+   * how {@link BlockingCallDispatcher} bridges a canceled RPC's Context to the dispatched thread:
+   * an override that blocks directly (e.g. {@code Thread.sleep}) and lets it propagate gets the
+   * same {@code Status.CANCELLED} as the cooperative checkpoints in {@link BlockingServerCall}
+   * already give it. The interrupt flag is re-set first, as a well-behaved catcher of
+   * InterruptedException should.
    *
    * <p>{@code StatusException}/{@code StatusRuntimeException} pass through {@code onError}
    * unchanged so their original status and any trailers survive intact. Any other unchecked
    * exception maps through {@code Status.fromThrowable(e)}, which falls back to {@code
    * Status.UNKNOWN} with the exception as its cause -- not a hardcoded {@code Status.INTERNAL} --
-   * so a downstream {@code ServerInterceptor} can still remap it (this mirrors grpc-kotlin's
-   * {@code ServerCalls.serverCallListener} exception handling).
+   * so a downstream {@code ServerInterceptor} can still remap it (this mirrors grpc-kotlin's {@code
+   * ServerCalls.serverCallListener} exception handling).
    *
    * <p>{@code Error} gets its own clause, last and broader than the {@code RuntimeException}
    * catch-all: report it as {@code Status.UNKNOWN} the same way, then rethrow it rather than
@@ -289,8 +288,8 @@ public final class BlockingServerCalls {
    *
    * <p>Every reporting send goes through {@link #report}, because {@code onError} on an already
    * closed call throws {@code IllegalStateException}: unguarded, that would replace the outcome
-   * being reported and, in the {@code Error} arm, the deliberate rethrow of the original
-   * {@code Error}.
+   * being reported and, in the {@code Error} arm, the deliberate rethrow of the original {@code
+   * Error}.
    */
   private static void run(StreamObserver<?> responseObserver, Body body) {
     try {

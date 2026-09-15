@@ -63,15 +63,13 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
     while ((point = call.read()) != null) {
       pointCount++;
       if (previous != null) {
-        distance += Math.abs(point.getLatitude() - previous.getLatitude())
-            + Math.abs(point.getLongitude() - previous.getLongitude());
+        distance +=
+            Math.abs(point.getLatitude() - previous.getLatitude())
+                + Math.abs(point.getLongitude() - previous.getLongitude());
       }
       previous = point;
     }
-    return RouteSummary.newBuilder()
-        .setPointCount(pointCount)
-        .setDistance(distance)
-        .build();
+    return RouteSummary.newBuilder().setPointCount(pointCount).setDistance(distance).build();
   }
 
   @Override

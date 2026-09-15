@@ -178,9 +178,11 @@ class ServiceCodeGeneratorTest {
     assertTrue(
         source.contains("protected GreeterBlockingImplBase(ThreadFactory threadFactory) {"),
         source);
-    assertTrue(source.contains("this.dispatcher = new BlockingCallDispatcher(threadFactory);"), source);
+    assertTrue(
+        source.contains("this.dispatcher = new BlockingCallDispatcher(threadFactory);"), source);
     assertTrue(source.contains("public final ServerServiceDefinition bindService() {"), source);
-    assertTrue(source.contains("return GreeterBlockingGrpc.bindService(this, dispatcher);"), source);
+    assertTrue(
+        source.contains("return GreeterBlockingGrpc.bindService(this, dispatcher);"), source);
   }
 
   @Test
@@ -188,17 +190,21 @@ class ServiceCodeGeneratorTest {
     String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
 
     assertTrue(
-        source.contains("public static ServerServiceDefinition bindService(BlockingService service) {"),
+        source.contains(
+            "public static ServerServiceDefinition bindService(BlockingService service) {"),
         source);
-    assertTrue(source.contains("return bindService(service, new BlockingCallDispatcher());"), source);
     assertTrue(
-        source.contains("public static ServerServiceDefinition bindService(BlockingService service,"),
+        source.contains("return bindService(service, new BlockingCallDispatcher());"), source);
+    assertTrue(
+        source.contains(
+            "public static ServerServiceDefinition bindService(BlockingService service,"),
         source);
     assertTrue(
         source.contains("return bindService(service, new BlockingCallDispatcher(threadFactory));"),
         source);
     assertTrue(
-        source.contains("private static ServerServiceDefinition bindService(BlockingService service,"),
+        source.contains(
+            "private static ServerServiceDefinition bindService(BlockingService service,"),
         source);
     assertTrue(
         source.contains(
@@ -226,7 +232,8 @@ class ServiceCodeGeneratorTest {
   void generate_serverStreamingMethod_hasIteratorAndHandleDefaults() {
     String source = new ServiceCodeGenerator().generate(routeGuideFile()).get(0).toString();
 
-    assertTrue(source.contains("default Iterator<Feature> listFeatures(Rectangle request)"), source);
+    assertTrue(
+        source.contains("default Iterator<Feature> listFeatures(Rectangle request)"), source);
     assertTrue(
         source.contains(
             "throw BlockingServerCalls.unimplementedCall(RouteGuideGrpc.getListFeaturesMethod());"),
@@ -491,8 +498,7 @@ class ServiceCodeGeneratorTest {
 
     IllegalArgumentException e =
         assertThrows(
-            IllegalArgumentException.class,
-            () -> new ServiceCodeGenerator().generate(serviceFile));
+            IllegalArgumentException.class, () -> new ServiceCodeGenerator().generate(serviceFile));
 
     assertTrue(e.getMessage().contains("common.proto"), e.getMessage());
   }

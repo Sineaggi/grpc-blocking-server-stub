@@ -25,11 +25,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Real-grpc regression test for BlockingServerCall's inbound flow control: with
- * disableAutoRequest() + request(1)-per-read, the transport must deliver no more messages than
- * the handler asked for. An over-delivery today fails the RPC as UNKNOWN (BlockingServerCall
- * rejects it) rather than parking a thread as an older version did, but the fake test double used
- * elsewhere in this package doesn't model transport-level flow control at all, so only a real
- * in-process grpc-java server/channel can catch a regression in the request accounting.
+ * disableAutoRequest() + request(1)-per-read, the transport must deliver no more messages than the
+ * handler asked for. An over-delivery today fails the RPC as UNKNOWN (BlockingServerCall rejects
+ * it) rather than parking a thread as an older version did, but the fake test double used elsewhere
+ * in this package doesn't model transport-level flow control at all, so only a real in-process
+ * grpc-java server/channel can catch a regression in the request accounting.
  */
 class BlockingServerCallInboundFlowControlTest {
 

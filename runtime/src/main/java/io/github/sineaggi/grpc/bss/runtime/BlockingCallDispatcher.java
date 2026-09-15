@@ -24,9 +24,9 @@ public final class BlockingCallDispatcher {
   }
 
   /**
-   * The factory used when none is supplied: {@code Thread.ofVirtual().factory()} on a JDK that
-   * has virtual threads (21+), otherwise {@link Executors#defaultThreadFactory()}, one platform
-   * thread per call. Resolved reflectively because this module is compiled for Java 8.
+   * The factory used when none is supplied: {@code Thread.ofVirtual().factory()} on a JDK that has
+   * virtual threads (21+), otherwise {@link Executors#defaultThreadFactory()}, one platform thread
+   * per call. Resolved reflectively because this module is compiled for Java 8.
    */
   public static ThreadFactory defaultThreadFactory() {
     return DEFAULT_THREAD_FACTORY;
@@ -38,8 +38,8 @@ public final class BlockingCallDispatcher {
 
   /**
    * The lookup behind {@link #defaultThreadFactory()}, parameterised on the {@code Thread.Builder}
-   * class name so a test on a JDK that has virtual threads can still exercise the fallback path
-   * by naming a class that does not exist.
+   * class name so a test on a JDK that has virtual threads can still exercise the fallback path by
+   * naming a class that does not exist.
    */
   static ThreadFactory resolveDefaultThreadFactory(String threadBuilderClassName) {
     try {
@@ -61,15 +61,14 @@ public final class BlockingCallDispatcher {
 
   /**
    * Runs {@code task} on a new thread from the injected {@link ThreadFactory}, propagating the
-   * calling thread's {@link Context} (so downstream calls made by {@code task} see the same
-   * ambient Context grpc attached for this RPC) and bridging Context cancellation to a real
-   * {@link Thread#interrupt()} on that thread. This is the backstop for blocking work that
-   * doesn't hit a cooperative cancellation checkpoint on its own (e.g. {@link
+   * calling thread's {@link Context} (so downstream calls made by {@code task} see the same ambient
+   * Context grpc attached for this RPC) and bridging Context cancellation to a real {@link
+   * Thread#interrupt()} on that thread. This is the backstop for blocking work that doesn't hit a
+   * cooperative cancellation checkpoint on its own (e.g. {@link
    * BlockingServerCall#hasNext()}/{@link BlockingServerCall#read()} or {@link
-   * BlockingServerCall#write}, which already check for cancellation without needing an
-   * interrupt) -- an interruptible blocking call (I/O, {@code Thread.sleep}, etc.) can now
-   * actually be preempted when the RPC is canceled, instead of running to completion for
-   * nothing.
+   * BlockingServerCall#write}, which already check for cancellation without needing an interrupt)
+   * -- an interruptible blocking call (I/O, {@code Thread.sleep}, etc.) can now actually be
+   * preempted when the RPC is canceled, instead of running to completion for nothing.
    */
   public void dispatch(Runnable task) {
     // Context is thread-local, so it must be captured here, on the calling thread, before

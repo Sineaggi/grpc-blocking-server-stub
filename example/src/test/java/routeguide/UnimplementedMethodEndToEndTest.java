@@ -36,8 +36,9 @@ class UnimplementedMethodEndToEndTest {
   private ManagedChannel channel;
 
   /**
-   * grpc's own callback executor for the in-process server. JUnit closes it after {@code @AfterEach}
-   * (or the test's own finally block) has shut the server down, so nothing is queued on it by then.
+   * grpc's own callback executor for the in-process server. JUnit closes it after
+   * {@code @AfterEach} (or the test's own finally block) has shut the server down, so nothing is
+   * queued on it by then.
    */
   @AutoClose
   private final ExecutorService serverExecutor = Executors.newVirtualThreadPerTaskExecutor();
@@ -85,11 +86,13 @@ class UnimplementedMethodEndToEndTest {
     StatusRuntimeException e = assertThrows(StatusRuntimeException.class, features::next);
     assertEquals(Status.Code.UNIMPLEMENTED, e.getStatus().getCode());
     assertEquals(
-        "Method routeguide.RouteGuide/ListFeatures is unimplemented", e.getStatus().getDescription());
+        "Method routeguide.RouteGuide/ListFeatures is unimplemented",
+        e.getStatus().getDescription());
   }
 
   @Test
-  void recordRoute_clientStreaming_notOverridden_returnsUnimplemented() throws InterruptedException {
+  void recordRoute_clientStreaming_notOverridden_returnsUnimplemented()
+      throws InterruptedException {
     RouteGuideGrpc.RouteGuideStub client = RouteGuideGrpc.newStub(channel);
     AtomicReference<Throwable> error = new AtomicReference<>();
     CountDownLatch done = new CountDownLatch(1);
@@ -117,7 +120,8 @@ class UnimplementedMethodEndToEndTest {
     StatusRuntimeException e = (StatusRuntimeException) error.get();
     assertEquals(Status.Code.UNIMPLEMENTED, e.getStatus().getCode());
     assertEquals(
-        "Method routeguide.RouteGuide/RecordRoute is unimplemented", e.getStatus().getDescription());
+        "Method routeguide.RouteGuide/RecordRoute is unimplemented",
+        e.getStatus().getDescription());
   }
 
   @Test

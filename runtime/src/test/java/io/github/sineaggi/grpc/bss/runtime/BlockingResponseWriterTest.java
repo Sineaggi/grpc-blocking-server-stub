@@ -115,8 +115,7 @@ class BlockingResponseWriterTest {
         writeReturned.await(200, TimeUnit.MILLISECONDS), "write should block while not ready");
     writerThread.interrupt();
 
-    assertTrue(
-        writeReturned.await(2, TimeUnit.SECONDS), "write should return once interrupted");
+    assertTrue(writeReturned.await(2, TimeUnit.SECONDS), "write should return once interrupted");
     assertInstanceOf(StatusException.class, thrown.get());
     assertEquals(Status.Code.CANCELLED, ((StatusException) thrown.get()).getStatus().getCode());
     writerThread.join(2_000);

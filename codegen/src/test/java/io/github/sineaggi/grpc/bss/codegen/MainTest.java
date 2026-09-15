@@ -32,7 +32,8 @@ class MainTest {
     return FileDescriptorProto.newBuilder()
         .setName("helloworld.proto")
         .setPackage("helloworld")
-        .setOptions(FileOptions.newBuilder().setJavaPackage("helloworld").setJavaMultipleFiles(true))
+        .setOptions(
+            FileOptions.newBuilder().setJavaPackage("helloworld").setJavaMultipleFiles(true))
         .addMessageType(DescriptorProto.newBuilder().setName("HelloRequest"))
         .addMessageType(DescriptorProto.newBuilder().setName("HelloReply"))
         .addService(greeter)
