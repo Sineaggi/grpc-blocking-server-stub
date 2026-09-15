@@ -130,8 +130,8 @@ public final class ServiceCodeGenerator {
   private JavaFile generateService(
       Descriptors.FileDescriptor file, String javaPackage, Descriptors.ServiceDescriptor service) {
     String serviceName = service.getName();
-    ClassName implBaseSuper = JavaNames.serviceImplBaseClassName(file, serviceName);
-    ClassName grpcClassName = implBaseSuper.enclosingClassName();
+    ClassName grpcClassName = JavaNames.serviceGrpcClassName(file, serviceName);
+    ClassName implBaseSuper = grpcClassName.nestedClass(serviceName + "ImplBase");
 
     List<MethodSpec> methods = new ArrayList<>();
     for (Descriptors.MethodDescriptor method : service.getMethods()) {

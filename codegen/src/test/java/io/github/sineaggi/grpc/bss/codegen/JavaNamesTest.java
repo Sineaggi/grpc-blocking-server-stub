@@ -101,11 +101,9 @@ class JavaNamesTest {
   }
 
   @Test
-  void serviceImplBaseClassName_buildsNestedClassName() {
-    ClassName name = JavaNames.serviceImplBaseClassName(fileWithJavaPackage(), "Greeter");
-    assertEquals(
-        ClassName.get("org.example.helloworld", "GreeterGrpc").nestedClass("GreeterImplBase"),
-        name);
+  void serviceGrpcClassName_buildsUpstreamOuterClassName() {
+    ClassName name = JavaNames.serviceGrpcClassName(fileWithJavaPackage(), "Greeter");
+    assertEquals(ClassName.get("org.example.helloworld", "GreeterGrpc"), name);
   }
 
   @Test

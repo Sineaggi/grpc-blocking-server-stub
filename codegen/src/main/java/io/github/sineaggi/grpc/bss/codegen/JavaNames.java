@@ -42,9 +42,9 @@ final class JavaNames {
     return ClassName.get(javaPackage(messageFile), messageType.getName());
   }
 
-  static ClassName serviceImplBaseClassName(Descriptors.FileDescriptor file, String serviceName) {
-    return ClassName.get(javaPackage(file), serviceName + "Grpc")
-        .nestedClass(serviceName + "ImplBase");
+  /** The class grpc-java's own plugin generates for a service: home of the method descriptors. */
+  static ClassName serviceGrpcClassName(Descriptors.FileDescriptor file, String serviceName) {
+    return ClassName.get(javaPackage(file), serviceName + "Grpc");
   }
 
   static ClassName blockingGrpcClassName(Descriptors.FileDescriptor file, String serviceName) {
