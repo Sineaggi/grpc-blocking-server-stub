@@ -166,14 +166,14 @@ Wire the plugin into a module's Gradle build alongside the standard `protoc-gen-
 
 ```kotlin
 dependencies {
-  implementation("io.github.sineaggi.grpc.bss:grpc-bss-runtime:1.0.0")
+  implementation("io.github.sineaggi.grpc.bss:grpc-bss-runtime:0.4.0")
 }
 
 protobuf {
   protoc { artifact = "com.google.protobuf:protoc:<version>" }
   plugins {
     register("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:<version>" }
-    register("grpcbss") { artifact = "io.github.sineaggi.grpc.bss:grpc-bss-codegen:1.0.0:all@jar" }
+    register("grpcbss") { artifact = "io.github.sineaggi.grpc.bss:grpc-bss-codegen:0.4.0:all@jar" }
   }
   generateProtoTasks {
     all().configureEach { plugins { register("grpc"); register("grpcbss") } }
