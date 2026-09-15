@@ -1,9 +1,11 @@
 package io.github.sineaggi.grpc.bss.runtime;
 
 import io.grpc.MethodDescriptor;
+import io.grpc.ServerMethodDefinition;
 import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
+import io.grpc.stub.ServerCalls;
 import io.grpc.stub.StreamObserver;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.RejectedExecutionException;
@@ -47,6 +49,52 @@ public final class BlockingServerCalls {
   @FunctionalInterface
   public interface BidiStreamingMethod<ReqT, RespT> {
     void invoke(BlockingServerCall<ReqT, RespT> call) throws StatusException, InterruptedException;
+  }
+
+  // ---- definition-level factories (the io.grpc.kotlin.ServerCalls analogues) ----
+
+  public static <ReqT, RespT> ServerMethodDefinition<ReqT, RespT> unaryServerMethodDefinition(
+      BlockingCallDispatcher dispatcher,
+      MethodDescriptor<ReqT, RespT> descriptor,
+      UnaryMethod<ReqT, RespT> method) {
+    return ServerMethodDefinition.create(
+        descriptor,
+        ServerCalls.asyncUnaryCall(
+            (request, responseObserver) ->
+                unaryCall(dispatcher, request, responseObserver, method)));
+  }
+
+  public static <ReqT, RespT>
+      ServerMethodDefinition<ReqT, RespT> serverStreamingServerMethodDefinition(
+          BlockingCallDispatcher dispatcher,
+          MethodDescriptor<ReqT, RespT> descriptor,
+          ServerStreamingMethod<ReqT, RespT> method) {
+    return ServerMethodDefinition.create(
+        descriptor,
+        ServerCalls.asyncServerStreamingCall(
+            (request, responseObserver) ->
+                serverStreamingCall(dispatcher, request, responseObserver, method)));
+  }
+
+  public static <ReqT, RespT>
+      ServerMethodDefinition<ReqT, RespT> clientStreamingServerMethodDefinition(
+          BlockingCallDispatcher dispatcher,
+          MethodDescriptor<ReqT, RespT> descriptor,
+          ClientStreamingMethod<ReqT, RespT> method) {
+    return ServerMethodDefinition.create(
+        descriptor,
+        ServerCalls.asyncClientStreamingCall(
+            responseObserver -> clientStreamingCall(dispatcher, responseObserver, method)));
+  }
+
+  public static <ReqT, RespT> ServerMethodDefinition<ReqT, RespT> bidiStreamingServerMethodDefinition(
+      BlockingCallDispatcher dispatcher,
+      MethodDescriptor<ReqT, RespT> descriptor,
+      BidiStreamingMethod<ReqT, RespT> method) {
+    return ServerMethodDefinition.create(
+        descriptor,
+        ServerCalls.asyncBidiStreamingCall(
+            responseObserver -> bidiStreamingCall(dispatcher, responseObserver, method)));
   }
 
   // ---- observer-level bridges (the io.grpc.stub.ServerCalls.async*Call analogues) ----
