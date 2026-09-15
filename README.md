@@ -6,12 +6,13 @@
 gRPC's generated Java server code comes in two flavors: an `ImplBase` you override with async,
 `StreamObserver`-callback methods, or (as of grpc-java's newer "stub v2" work) a blocking style for
 *clients*. There's no equivalent blocking style for the **server** side. grpc-bss fills that gap: a
-`protoc` plugin that generates a second `*BlockingImplBase` per service, where every RPC — unary,
+`protoc` plugin that generates a `<Service>BlockingGrpc` per service with a `BlockingService`
+interface and a `<Service>BlockingImplBase`, where every RPC — unary,
 server-streaming, client-streaming, and bidi — is a plain, synchronous, exception-throwing Java method
 that reads and returns values directly, with no `StreamObserver` in sight. Each blocking method body
-runs on its own thread, created by a `ThreadFactory` you supply to the base class's constructor —
-pass `Thread.ofVirtual().factory()` and writing straightforward, sequential server code no longer
-costs you a platform thread per in-flight call.
+runs on its own thread: by default a virtual thread on JDK 21+, or a `ThreadFactory` you pass to the
+base class's constructor. Writing straightforward, sequential server code no longer costs you a
+platform thread per in-flight call.
 
 ## Why
 
@@ -24,8 +25,16 @@ straight-line, blocking implementation is both simpler to write and just as scal
 ## What gets generated
 
 Given a service in a `.proto` file, grpc-bss's plugin emits a `<Service>BlockingGrpc` class alongside
-grpc-java's own generated code, containing a `<Service>BlockingImplBase` you extend. Every RPC shape
-gets a synchronous method to override:
+grpc-java's own generated code. It mirrors the three-part shape upstream uses for the async server:
+
+- `BlockingService`, an interface with one `default` method per RPC (two for server-streaming), each
+  falling back to `UNIMPLEMENTED`, just like upstream's `AsyncService`.
+- `<Service>BlockingImplBase`, an abstract `BindableService` implementing `BlockingService`, with a
+  no-arg constructor and a `ThreadFactory` constructor. Extend this one.
+- A static `bindService(BlockingService, ThreadFactory)`, so any class implementing the interface can
+  be registered without extending the base, the same freedom upstream's static `bindService` gives.
+
+Every RPC shape gets a synchronous method to override:
 
 ```protobuf
 service RouteGuide {
@@ -40,7 +49,7 @@ service RouteGuide {
 public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
   public RouteGuideServer() {
-    super(Thread.ofVirtual().factory()); // every *BlockingImplBase requires an explicit ThreadFactory
+    super(Thread.ofVirtual().factory()); // optional: the no-arg constructor already defaults to virtual threads
   }
 
   // Unary: take the request, return the response.
@@ -48,10 +57,11 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
   public Feature getFeature(Point request) throws StatusException { ... }
 
   // Server-streaming: two ways to implement the same RPC, pick whichever reads better.
-  // (1) return an Iterator, or (2) write directly to a BlockingResponseWriter.
+  // (1) return an Iterator, or (2) write directly to the call handle, whose request half is
+  // erased to `?` exactly as grpc-java's BlockingClientCall<?, Feature> is on the client side.
   @Override
   public Iterator<Feature> listFeatures(Rectangle request) throws StatusException { ... }
-  // public void listFeatures(Rectangle request, BlockingResponseWriter<Feature> writer) { ... }
+  // public void listFeatures(Rectangle request, BlockingServerCall<?, Feature> call) { ... }
 
   // Client-streaming: pull inbound messages with read(), which returns null once the client has
   // half-closed, then return the single response.
@@ -76,19 +86,20 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
 }
 ```
 
-No RPC method is required to be overridden — leaving one alone doesn't break compilation. It falls back
-to a runtime `UNIMPLEMENTED` status at call time, delegating to grpc-java's own
-`ServerCalls.asyncUnimplementedUnaryCall`, so the message text matches what upstream grpc-java produces
-for an unimplemented method. Every RPC shape maps exceptions from the override the same way:
+No RPC method is required to be overridden — leaving one alone doesn't break compilation. The
+interface default throws `BlockingServerCalls.unimplementedCall(...)`, a `StatusException` carrying
+`UNIMPLEMENTED` with the same description text upstream grpc-java produces for an unimplemented
+method. Every RPC shape maps exceptions from the override the same way:
 `StatusException`/`StatusRuntimeException` pass through unchanged, so their original status (and any
 trailers) survive intact; a `CancellationException` (e.g. from a cancelled `StructuredTaskScope`) maps
 to `Status.CANCELLED`; and any other unchecked exception maps through `Status.fromThrowable(e)` — which
 falls back to `Status.UNKNOWN` with the exception as its cause, not a hardcoded `Status.INTERNAL` — so a
 downstream `ServerInterceptor` can still remap it to something more specific. An `Error` gets the same
-`Status.UNKNOWN` treatment, then is rethrown rather than swallowed — dispatching onto its own thread steps
-outside grpc-java's own safety net around invoking a service method (which is what normally turns an
-escaped `Error` into a real status instead of a hung RPC), so this restores that guarantee at the
-dispatch boundary instead, the same "report, then rethrow" pattern grpc-java's own internals use.
+`Status.UNKNOWN` treatment, then is rethrown rather than swallowed — dispatching onto its own thread
+(see `BlockingServerCalls`) steps outside grpc-java's own safety net around invoking a service method
+(which is what normally turns an escaped `Error` into a real status instead of a hung RPC), so this
+restores that guarantee at the dispatch boundary instead, the same "report, then rethrow" pattern
+grpc-java's own internals use.
 
 Every override method's `throws` clause also permits `InterruptedException`, for the same reason as
 `CancellationException`: it's caught and mapped to `Status.CANCELLED` too. This means you don't have to
@@ -106,17 +117,16 @@ write on the same call.
 ## Modules
 
 - **`codegen`** — the `protoc-gen-grpc-bss` plugin (`io.github.sineaggi.grpc.bss.codegen.Main`). Reads a
-  `CodeGeneratorRequest` from stdin, builds each service's `*BlockingImplBase` with
-  [JavaPoet](https://github.com/square/javapoet), and writes the `CodeGeneratorResponse`. Has no
-  compile-time dependency on `runtime` — every runtime type it references is a fully-qualified name.
+  `CodeGeneratorRequest` from stdin, builds each service's `*BlockingGrpc` (interface, base class,
+  static `bindService`) with [JavaPoet](https://github.com/square/javapoet), and writes the
+  `CodeGeneratorResponse`. Has no compile-time dependency on `runtime` — every runtime type it
+  references is a fully-qualified name.
 - **`runtime`** — the small library the generated code depends on at runtime:
-  - `BlockingServerCall<ReqT, RespT>` — the `read()`/`hasNext()`/`write()` handle passed to
-    client-streaming and bidi overrides. Deliberately the same shape and contract as grpc-java's
-    v2 blocking client handle, `io.grpc.stub.BlockingClientCall`: `read()` returns `null` once
-    the stream has closed, `hasNext()` peeks without consuming, `write()` reports whether the
-    client is still listening.
-  - `BlockingResponseWriter<RespT>` — the write-only handle passed to the server-streaming writer
-    overload.
+  - `BlockingServerCall<ReqT, RespT>` — the `read()`/`hasNext()`/`write()` handle passed to every
+    streaming override; for server-streaming its request half is `?` and only `write()` is
+    meaningful. Deliberately the same shape and contract as grpc-java's v2 blocking client handle,
+    `io.grpc.stub.BlockingClientCall`: `read()` returns `null` once the stream has closed,
+    `hasNext()` peeks without consuming, `write()` reports whether the client is still listening.
   - `BlockingCallDispatcher` — runs every RPC's blocking method body on a thread from the
     `ThreadFactory` passed to the generated base class's constructor (typically a
     virtual-thread-per-call factory), keeping the request-handling thread free while the blocking
@@ -130,8 +140,12 @@ write on the same call.
     `ThreadLocal`/`InheritableThreadLocal` — MDC, `SecurityContextHolder` in thread-local mode, a
     tracer not wired through grpc `Context`, etc. — will not be visible inside a dispatched handler
     unless you propagate it yourself.
-  - `NotOverriddenException` — a stack-trace-free singleton sentinel used internally to detect an
-    unoverridden method and fall back to `UNIMPLEMENTED`.
+  - `BlockingServerCalls` — the analogue of `io.grpc.stub.ServerCalls` and `io.grpc.kotlin.ServerCalls`.
+    Generated `bindService` code calls its `*ServerMethodDefinition` factories; each dispatches the
+    blocking body through `BlockingCallDispatcher` and owns the exception-to-status mapping described
+    above. The observer-level `unaryCall`/`serverStreamingCall`/`clientStreamingCall`/`bidiStreamingCall`
+    are public too, so a hand-written async `ImplBase` can make a single method blocking.
+    `unimplementedCall(MethodDescriptor)` is what the interface defaults throw.
 - **`example`** — the classic gRPC `route_guide` service implemented against the generated blocking
   stub (`RouteGuideServer`), plus real in-process end-to-end tests covering all four RPC shapes, the
   server-streaming writer overload, and unimplemented-method behavior.
@@ -169,9 +183,12 @@ the current OS/arch, e.g. `osx-aarch_64`) and an extension (defaulting to `exe`)
 plugin artifact, so the classifier-less jar cannot be referenced this way. Given a `.jar` it
 generates a small `java -jar` launcher script for protoc automatically.
 
-Then extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`. See
-[`example/build.gradle.kts`](example/build.gradle.kts) for an in-repo setup that feeds the same fat
-jar to the plugin via `path` instead of a published coordinate.
+Then extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`, or implement
+`<Service>BlockingGrpc.BlockingService` on any class and register
+`<Service>BlockingGrpc.bindService(yourService, threadFactory)` with the server builder. The
+generated code uses only grpc-java's method and service descriptors, not its `ImplBase` or
+`AsyncService`. See [`example/build.gradle.kts`](example/build.gradle.kts) for an in-repo setup that
+feeds the same fat jar to the plugin via `path` instead of a published coordinate.
 
 ### Plugin options
 
