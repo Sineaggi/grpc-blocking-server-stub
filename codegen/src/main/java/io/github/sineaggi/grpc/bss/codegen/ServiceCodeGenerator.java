@@ -177,9 +177,13 @@ public final class ServiceCodeGenerator {
                     .returns(SERVER_SERVICE_DEFINITION)
                     .addStatement("return $T.bindService(this, dispatcher)", blockingGrpcClassName)
                     .build());
-    // The "generated" marker goes on the base class as well as the wrapper: it is its own class
-    // file, and coverage tools such as JaCoCo only consult the annotations of the class they are
-    // analysing. The interface carries none, matching upstream's AsyncService.
+    // The "generated" marker goes on every nested type as well as the wrapper: the interface and
+    // the base class are their own class files, and the interface's default methods are generated
+    // bodies too. Coverage tools such as JaCoCo only consult the annotations of the class they are
+    // analysing, so a marker on the wrapper alone would exclude nothing that matters. (Upstream's
+    // AsyncService carries no marker; its defaults are one line each, ours are what a consumer
+    // would otherwise see as uncovered generated code.)
+    addGeneratedMarker(serviceInterface);
     addGeneratedMarker(implBaseBuilder);
 
     TypeSpec.Builder wrapperBuilder =

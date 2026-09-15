@@ -38,6 +38,13 @@ class GeneratedAnnotationsTest {
     assertMarkedGrpcGenerated(RouteGuideBlockingGrpc.RouteGuideBlockingImplBase.class);
   }
 
+  @Test
+  void generatedBlockingServiceInterfaceIsMarkedGrpcGeneratedToo() throws IOException {
+    // Its default methods are generated bodies in their own class file, so without the marker
+    // they would show up in a consumer's coverage report.
+    assertMarkedGrpcGenerated(RouteGuideBlockingGrpc.BlockingService.class);
+  }
+
   private static void assertMarkedGrpcGenerated(Class<?> c) throws IOException {
     String classFile = new String(classBytes(c), StandardCharsets.ISO_8859_1);
     assertTrue(
