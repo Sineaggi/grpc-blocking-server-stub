@@ -1,0 +1,194 @@
+package io.github.sineaggi.grpc.bss.runtime;
+
+import io.grpc.MethodDescriptor;
+import io.grpc.Status;
+import io.grpc.StatusException;
+import io.grpc.StatusRuntimeException;
+import io.grpc.stub.StreamObserver;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.RejectedExecutionException;
+
+/**
+ * Bridges from grpc-java's async {@link StreamObserver} server contract to plain blocking method
+ * bodies, the way {@code io.grpc.stub.ServerCalls} bridges to async ones and {@code
+ * io.grpc.kotlin.ServerCalls} to coroutines. Generated code calls the {@code
+ * *ServerMethodDefinition} factories from its {@code bindService}; the observer-level {@code
+ * *Call} methods are public so a hand-written async {@code ImplBase} can make a single method
+ * blocking.
+ *
+ * <p>Every method body is dispatched onto a thread from the {@link BlockingCallDispatcher} rather
+ * than run on grpc's per-call executor: that executor is serialized per call, so a body blocking
+ * on it would starve its own inbound messages and readiness signals.
+ */
+public final class BlockingServerCalls {
+
+  private BlockingServerCalls() {}
+
+  /** A unary RPC: request in, response out. */
+  @FunctionalInterface
+  public interface UnaryMethod<ReqT, RespT> {
+    RespT invoke(ReqT request) throws StatusException, InterruptedException;
+  }
+
+  /** A server-streaming RPC: request in, responses written to the (write-only) handle. */
+  @FunctionalInterface
+  public interface ServerStreamingMethod<ReqT, RespT> {
+    void invoke(ReqT request, BlockingServerCall<?, RespT> call)
+        throws StatusException, InterruptedException;
+  }
+
+  /** A client-streaming RPC: requests read from the handle, one response returned. */
+  @FunctionalInterface
+  public interface ClientStreamingMethod<ReqT, RespT> {
+    RespT invoke(BlockingServerCall<ReqT, ?> call) throws StatusException, InterruptedException;
+  }
+
+  /** A bidi RPC: read and write on the same handle in whatever order the RPC needs. */
+  @FunctionalInterface
+  public interface BidiStreamingMethod<ReqT, RespT> {
+    void invoke(BlockingServerCall<ReqT, RespT> call) throws StatusException, InterruptedException;
+  }
+
+  // ---- observer-level bridges (the io.grpc.stub.ServerCalls.async*Call analogues) ----
+
+  public static <ReqT, RespT> void unaryCall(
+      BlockingCallDispatcher dispatcher,
+      ReqT request,
+      StreamObserver<RespT> responseObserver,
+      UnaryMethod<ReqT, RespT> method) {
+    dispatch(
+        dispatcher,
+        responseObserver,
+        () -> {
+          responseObserver.onNext(method.invoke(request));
+          responseObserver.onCompleted();
+        });
+  }
+
+  public static <ReqT, RespT> void serverStreamingCall(
+      BlockingCallDispatcher dispatcher,
+      ReqT request,
+      StreamObserver<RespT> responseObserver,
+      ServerStreamingMethod<ReqT, RespT> method) {
+    // Built here, on grpc's thread, not inside the dispatched body: the handle's writer calls
+    // setOnReadyHandler(), which grpc only allows before the service method returns.
+    BlockingServerCall<?, RespT> call = BlockingServerCall.forOutboundOnly(responseObserver);
+    dispatch(
+        dispatcher,
+        responseObserver,
+        () -> {
+          method.invoke(request, call);
+          responseObserver.onCompleted();
+        });
+  }
+
+  public static <ReqT, RespT> StreamObserver<ReqT> clientStreamingCall(
+      BlockingCallDispatcher dispatcher,
+      StreamObserver<RespT> responseObserver,
+      ClientStreamingMethod<ReqT, RespT> method) {
+    // Same constraint as above, plus disableAutoRequest() has the same before-return rule.
+    BlockingServerCall<ReqT, RespT> call = BlockingServerCall.forInboundStream(responseObserver);
+    dispatch(
+        dispatcher,
+        responseObserver,
+        () -> {
+          responseObserver.onNext(method.invoke(call));
+          responseObserver.onCompleted();
+        });
+    return call;
+  }
+
+  public static <ReqT, RespT> StreamObserver<ReqT> bidiStreamingCall(
+      BlockingCallDispatcher dispatcher,
+      StreamObserver<RespT> responseObserver,
+      BidiStreamingMethod<ReqT, RespT> method) {
+    BlockingServerCall<ReqT, RespT> call = BlockingServerCall.forInboundStream(responseObserver);
+    dispatch(
+        dispatcher,
+        responseObserver,
+        () -> {
+          method.invoke(call);
+          responseObserver.onCompleted();
+        });
+    return call;
+  }
+
+  /**
+   * The status a not-overridden default method throws. One helper covers every shape because on
+   * the blocking side "unimplemented" is always just a thrown exception (upstream's streaming
+   * variant exists only to also return a no-op observer). Returned rather than thrown so a
+   * default method with a return type can write {@code throw unimplementedCall(...)}. The text
+   * matches {@code ServerCalls.asyncUnimplementedUnaryCall} exactly.
+   */
+  public static StatusException unimplementedCall(MethodDescriptor<?, ?> method) {
+    return Status.UNIMPLEMENTED
+        .withDescription("Method " + method.getFullMethodName() + " is unimplemented")
+        .asException();
+  }
+
+  // ---- shared mechanics ----
+
+  /** A dispatched method body: the user's override plus the sends that follow it. */
+  private interface Body {
+    void run() throws StatusException, InterruptedException;
+  }
+
+  private static void dispatch(
+      BlockingCallDispatcher dispatcher, StreamObserver<?> responseObserver, Body body) {
+    try {
+      dispatcher.dispatch(() -> run(responseObserver, body));
+    } catch (RejectedExecutionException e) {
+      responseObserver.onError(Status.UNAVAILABLE.withCause(e).asRuntimeException());
+    }
+  }
+
+  /**
+   * Runs a body on the dispatched thread and turns whatever escapes it into the RPC's outcome.
+   * Order matters: {@code CancellationException} and {@code StatusRuntimeException} are {@link
+   * RuntimeException} subtypes, so they must precede the generic {@code RuntimeException} clause.
+   *
+   * <p>{@code InterruptedException} is caught alongside {@code CancellationException} because it
+   * is how {@link BlockingCallDispatcher} bridges a canceled RPC's Context to the dispatched
+   * thread: an override that blocks directly (e.g. {@code Thread.sleep}) and lets it propagate
+   * gets the same {@code Status.CANCELLED} as the cooperative checkpoints in {@link
+   * BlockingServerCall} already give it. The interrupt flag is re-set first, as a well-behaved
+   * catcher of InterruptedException should.
+   *
+   * <p>{@code StatusException}/{@code StatusRuntimeException} pass through {@code onError}
+   * unchanged so their original status and any trailers survive intact. Any other unchecked
+   * exception maps through {@code Status.fromThrowable(e)}, which falls back to {@code
+   * Status.UNKNOWN} with the exception as its cause -- not a hardcoded {@code Status.INTERNAL} --
+   * so a downstream {@code ServerInterceptor} can still remap it (this mirrors grpc-kotlin's
+   * {@code ServerCalls.serverCallListener} exception handling).
+   *
+   * <p>{@code Error} gets its own clause, last and broader than the {@code RuntimeException}
+   * catch-all: report it as {@code Status.UNKNOWN} the same way, then rethrow it rather than
+   * swallow it. Dispatching onto our own thread steps outside grpc-java's own {@code catch
+   * (Throwable)} safety net around invoking a service method (see {@code
+   * ServerImpl.JumpToApplicationThreadServerStreamListener.internalClose}), which would otherwise
+   * be what turns an escaped {@code Error} into a real status instead of an RPC that hangs.
+   * Rethrowing after reporting mirrors grpc-java's own "close, then rethrow" pattern (see {@code
+   * ServerCallImpl.sendMessageInternal}'s {@code catch (Error e)}) so the RPC still resolves for
+   * the client without suppressing whatever visibility the JVM's default uncaught-exception
+   * handling on the dispatched thread would otherwise give it.
+   */
+  private static void run(StreamObserver<?> responseObserver, Body body) {
+    try {
+      body.run();
+    } catch (CancellationException e) {
+      responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      responseObserver.onError(Status.CANCELLED.withCause(e).asRuntimeException());
+    } catch (StatusException e) {
+      responseObserver.onError(e);
+    } catch (StatusRuntimeException e) {
+      responseObserver.onError(e);
+    } catch (RuntimeException e) {
+      responseObserver.onError(Status.fromThrowable(e).asRuntimeException());
+    } catch (Error e) {
+      responseObserver.onError(Status.fromThrowable(e).asRuntimeException());
+      throw e;
+    }
+  }
+}
