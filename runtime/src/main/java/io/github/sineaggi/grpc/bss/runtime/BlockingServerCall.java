@@ -62,11 +62,40 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
   /** The error status if the stream ended in error, null for a clean end. Guarded by lock. */
   private @Nullable Status error;
 
+  /**
+   * Handle for client-streaming and bidi calls. Takes over inbound flow control: one {@code
+   * request(1)} up front and one per consumed message, so at most one message is ever unread.
+   */
+  static <ReqT, RespT> BlockingServerCall<ReqT, RespT> forInboundStream(
+      StreamObserver<RespT> responseObserver) {
+    return new BlockingServerCall<>(responseObserver, true);
+  }
+
+  /**
+   * Handle for server-streaming calls, the server mirror of {@code BlockingClientCall<?, RespT>}:
+   * write-only, because grpc delivered the single request as a method parameter. The inbound side
+   * is treated as already ended, so {@link #read()} returns null and {@link #hasNext()} false
+   * immediately instead of waiting for a terminal event that never comes.
+   */
+  static <RespT> BlockingServerCall<?, RespT> forOutboundOnly(
+      StreamObserver<RespT> responseObserver) {
+    return new BlockingServerCall<Object, RespT>(responseObserver, false);
+  }
+
+  /** Kept until generated code stops calling it; equivalent to {@link #forInboundStream}. */
   public BlockingServerCall(StreamObserver<RespT> responseObserver) {
+    this(responseObserver, true);
+  }
+
+  private BlockingServerCall(StreamObserver<RespT> responseObserver, boolean inbound) {
     this.responseObserver = (ServerCallStreamObserver<RespT>) responseObserver;
     this.writer = new BlockingResponseWriter<>(responseObserver);
-    this.responseObserver.disableAutoRequest();
-    this.responseObserver.request(1);
+    if (inbound) {
+      this.responseObserver.disableAutoRequest();
+      this.responseObserver.request(1);
+    } else {
+      this.ended = true;
+    }
   }
 
   /**

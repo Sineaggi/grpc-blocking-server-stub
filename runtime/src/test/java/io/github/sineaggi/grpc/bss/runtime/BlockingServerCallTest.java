@@ -346,4 +346,42 @@ class BlockingServerCallTest {
     call.hasNext();
     assertTrue(resp.requestCalls.isEmpty());
   }
+
+  @Test
+  void forInboundStream_disablesAutoRequestAndRequestsOneMessage() {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall.forInboundStream(resp);
+    assertEquals(1, resp.disableAutoRequestCallCount);
+    assertEquals(List.of(1), resp.requestCalls);
+  }
+
+  @Test
+  void forOutboundOnly_leavesInboundFlowControlAlone() {
+    // grpc delivers a server-streaming call's single request as a method parameter, so there is
+    // no inbound stream to pace; touching request() here would ask for a message that never comes.
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall.forOutboundOnly(resp);
+    assertEquals(0, resp.disableAutoRequestCallCount);
+    assertTrue(resp.requestCalls.isEmpty());
+  }
+
+  @Test
+  void forOutboundOnly_readsAsAnAlreadyEndedStream() {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall<?, String> call = BlockingServerCall.forOutboundOnly(resp);
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(2),
+        () -> {
+          assertFalse(call.hasNext());
+          assertNull(call.read());
+        });
+  }
+
+  @Test
+  void forOutboundOnly_writesThroughToTheResponseObserver() throws Exception {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall<?, String> call = BlockingServerCall.forOutboundOnly(resp);
+    assertTrue(call.write("reply"));
+    assertEquals(List.of("reply"), resp.values);
+  }
 }
