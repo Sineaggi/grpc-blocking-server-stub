@@ -134,4 +134,14 @@ class BlockingCallDispatcherTest {
     assertTrue(ran.await(2, TimeUnit.SECONDS), "task should have run");
     assertTrue(isVirtual.get(), "no-arg dispatcher should default to virtual threads");
   }
+
+  @Test
+  void resolveDefaultThreadFactory_fallsBackToPlatformThreadsWhenTheJdkHasNoVirtualThreads() {
+    // Simulates a JDK before 21 by pointing the reflective lookup at a class that does not exist,
+    // which is the same failure Class.forName produces there.
+    ThreadFactory fallback =
+        BlockingCallDispatcher.resolveDefaultThreadFactory("java.lang.Thread$NoSuchBuilder");
+    Thread thread = fallback.newThread(() -> {});
+    assertFalse(thread.isVirtual(), "fallback must produce platform threads");
+  }
 }

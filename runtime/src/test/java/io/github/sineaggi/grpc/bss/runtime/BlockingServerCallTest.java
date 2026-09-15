@@ -411,4 +411,14 @@ class BlockingServerCallTest {
     assertTrue(call.write("reply"));
     assertEquals(List.of("reply"), resp.values);
   }
+
+  @Test
+  void inbound_onError_isDeliveredToTheReader() {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
+    call.inbound().onError(Status.DATA_LOSS.withDescription("via adapter").asRuntimeException());
+
+    StatusException e = assertThrows(StatusException.class, call::read);
+    assertEquals(Status.Code.DATA_LOSS, e.getStatus().getCode());
+  }
 }

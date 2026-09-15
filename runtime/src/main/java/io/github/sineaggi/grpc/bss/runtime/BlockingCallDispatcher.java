@@ -33,10 +33,19 @@ public final class BlockingCallDispatcher {
   }
 
   private static ThreadFactory resolveDefaultThreadFactory() {
+    return resolveDefaultThreadFactory("java.lang.Thread$Builder");
+  }
+
+  /**
+   * The lookup behind {@link #defaultThreadFactory()}, parameterised on the {@code Thread.Builder}
+   * class name so a test on a JDK that has virtual threads can still exercise the fallback path
+   * by naming a class that does not exist.
+   */
+  static ThreadFactory resolveDefaultThreadFactory(String threadBuilderClassName) {
     try {
       MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-      Class<?> builderType = Class.forName("java.lang.Thread$Builder");
-      Class<?> ofVirtualType = Class.forName("java.lang.Thread$Builder$OfVirtual");
+      Class<?> builderType = Class.forName(threadBuilderClassName);
+      Class<?> ofVirtualType = Class.forName(threadBuilderClassName + "$OfVirtual");
       MethodHandle ofVirtual =
           lookup.findStatic(Thread.class, "ofVirtual", MethodType.methodType(ofVirtualType));
       MethodHandle factory =
