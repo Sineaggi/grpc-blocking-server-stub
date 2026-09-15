@@ -12,10 +12,12 @@ import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -64,6 +66,13 @@ class ErrorHandlingEndToEndTest {
     }
   }
 
+  /**
+   * grpc's own callback executor for the in-process server. JUnit closes it after {@code @AfterEach}
+   * (or the test's own finally block) has shut the server down, so nothing is queued on it by then.
+   */
+  @AutoClose
+  private final ExecutorService serverExecutor = Executors.newVirtualThreadPerTaskExecutor();
+
   @Test
   void getFeature_throwsError_reportsUnknownAndStillPropagatesToUncaughtHandler()
       throws Exception {
@@ -71,7 +80,7 @@ class ErrorHandlingEndToEndTest {
     String name = "error-" + System.nanoTime();
     Server server =
         InProcessServerBuilder.forName(name)
-            .executor(Executors.newVirtualThreadPerTaskExecutor())
+            .executor(serverExecutor)
             .addService(new ThrowingRouteGuideServer(threadFactory))
             .build()
             .start();
