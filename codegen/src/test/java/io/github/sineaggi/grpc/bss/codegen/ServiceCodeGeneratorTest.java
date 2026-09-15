@@ -186,6 +186,10 @@ class ServiceCodeGeneratorTest {
     String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
 
     assertTrue(
+        source.contains("public static ServerServiceDefinition bindService(BlockingService service) {"),
+        source);
+    assertTrue(source.contains("return bindService(service, new BlockingCallDispatcher());"), source);
+    assertTrue(
         source.contains("public static ServerServiceDefinition bindService(BlockingService service,"),
         source);
     assertTrue(

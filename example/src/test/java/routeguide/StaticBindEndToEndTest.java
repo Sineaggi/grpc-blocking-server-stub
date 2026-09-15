@@ -30,6 +30,21 @@ class StaticBindEndToEndTest {
     }
   }
 
+  /**
+   * Reports the thread its body ran on, so the one-arg bindService can be shown to apply
+   * BlockingCallDispatcher's default factory rather than grpc's own executor.
+   */
+  private static final class ThreadReportingRouteGuide
+      implements RouteGuideBlockingGrpc.BlockingService {
+    @Override
+    public Feature getFeature(Point request) {
+      return Feature.newBuilder()
+          .setName(String.valueOf(Thread.currentThread().isVirtual()))
+          .setLocation(request)
+          .build();
+    }
+  }
+
   private Server server;
   private ManagedChannel channel;
 
@@ -60,6 +75,29 @@ class StaticBindEndToEndTest {
     Feature feature =
         client.getFeature(Point.newBuilder().setLatitude(1).setLongitude(2).build());
     assertEquals("plain", feature.getName());
+  }
+
+  @Test
+  void getFeature_boundWithoutAThreadFactory_isServedOnAVirtualThread() throws Exception {
+    // The ThreadFactory-free overload, mirroring upstream's static bindService(AsyncService)
+    // arity: with none supplied the dispatcher defaults to virtual threads on JDK 21+.
+    String name = "static-bind-default-" + System.nanoTime();
+    Server defaultServer =
+        InProcessServerBuilder.forName(name)
+            .executor(Executors.newVirtualThreadPerTaskExecutor())
+            .addService(RouteGuideBlockingGrpc.bindService(new ThreadReportingRouteGuide()))
+            .build()
+            .start();
+    ManagedChannel defaultChannel = InProcessChannelBuilder.forName(name).build();
+    try {
+      Feature feature =
+          RouteGuideGrpc.newBlockingStub(defaultChannel).getFeature(Point.getDefaultInstance());
+      assertEquals("true", feature.getName());
+    } finally {
+      defaultChannel.shutdownNow();
+      defaultServer.shutdownNow();
+      defaultServer.awaitTermination(5, TimeUnit.SECONDS);
+    }
   }
 
   @Test

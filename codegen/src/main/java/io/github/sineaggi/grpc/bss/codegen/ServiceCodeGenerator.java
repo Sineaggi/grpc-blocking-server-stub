@@ -122,6 +122,16 @@ public final class ServiceCodeGenerator {
     }
     bindBody.add("\n.build();\n$<$<");
 
+    // Mirrors upstream's static bindService(AsyncService) arity: the base class already has a
+    // no-arg constructor, so the static bind should not be the one place a ThreadFactory is
+    // mandatory.
+    MethodSpec defaultBind =
+        MethodSpec.methodBuilder("bindService")
+            .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+            .returns(SERVER_SERVICE_DEFINITION)
+            .addParameter(blockingServiceName, "service")
+            .addStatement("return bindService(service, new $T())", BLOCKING_CALL_DISPATCHER)
+            .build();
     MethodSpec publicBind =
         MethodSpec.methodBuilder("bindService")
             .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
@@ -182,6 +192,7 @@ public final class ServiceCodeGenerator {
     TypeSpec wrapper =
         wrapperBuilder
             .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
+            .addMethod(defaultBind)
             .addMethod(publicBind)
             .addMethod(privateBind)
             .addType(serviceInterface.build())
