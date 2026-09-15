@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.grpc.Status;
 import io.grpc.StatusException;
+import io.grpc.stub.StreamObserver;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,32 @@ class BlockingServerCallTest {
     BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
     call.onNext("hello");
     assertEquals("hello", call.read());
+  }
+
+  @Test
+  void inbound_feedsTheHandleWithoutExposingTheObserverOnIt() throws Exception {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    BlockingServerCall<String, String> call = BlockingServerCall.forInboundStream(resp);
+    call.inbound().onNext("x");
+    assertEquals("x", call.read());
+  }
+
+  @Test
+  void forInboundStream_rejectsAnObserverThatIsNotGrpcs() {
+    // The handle takes over readiness and inbound flow control, which only grpc's own
+    // ServerCallStreamObserver offers; a plain StreamObserver must fail loudly, not be cast.
+    StreamObserver<String> plain =
+        new StreamObserver<String>() {
+          @Override
+          public void onNext(String value) {}
+
+          @Override
+          public void onError(Throwable t) {}
+
+          @Override
+          public void onCompleted() {}
+        };
+    assertThrows(IllegalArgumentException.class, () -> BlockingServerCall.forInboundStream(plain));
   }
 
   @Test

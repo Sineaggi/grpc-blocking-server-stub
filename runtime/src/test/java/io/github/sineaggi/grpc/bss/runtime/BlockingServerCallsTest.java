@@ -2,7 +2,7 @@ package io.github.sineaggi.grpc.bss.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -354,7 +354,7 @@ class BlockingServerCallsTest {
     TerminatingObserver<String> resp = new TerminatingObserver<>();
     StreamObserver<String> inbound =
         BlockingServerCalls.clientStreamingCall(dispatcher(DECLINING), resp, call -> "never");
-    assertInstanceOf(BlockingServerCall.class, inbound);
+    assertNotNull(inbound, "the inbound observer is returned even when dispatch is refused");
     assertEquals(Status.Code.UNAVAILABLE, resp.errorStatus().getCode());
   }
 
@@ -385,7 +385,7 @@ class BlockingServerCallsTest {
     TerminatingObserver<String> resp = new TerminatingObserver<>();
     StreamObserver<String> inbound =
         BlockingServerCalls.bidiStreamingCall(dispatcher(DECLINING), resp, call -> {});
-    assertInstanceOf(BlockingServerCall.class, inbound);
+    assertNotNull(inbound, "the inbound observer is returned even when dispatch is refused");
     assertEquals(Status.Code.UNAVAILABLE, resp.errorStatus().getCode());
   }
 

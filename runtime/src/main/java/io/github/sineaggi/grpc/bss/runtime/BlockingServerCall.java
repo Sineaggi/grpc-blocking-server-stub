@@ -11,11 +11,12 @@ import org.jspecify.annotations.Nullable;
 /**
  * The blocking handle for every streaming RPC shape, the server mirror of grpc-java's {@code
  * BlockingClientCall}. For client-streaming and bidi calls ({@link #forInboundStream}) grpc pushes
- * inbound messages in through the {@link StreamObserver} side on its own callback thread and the
- * user's override pulls them out with {@link #read()} / {@link #hasNext()} on the dispatched
- * thread; for server-streaming calls ({@link #forOutboundOnly}) the request arrived as a parameter
- * and only {@link #write} is meaningful, which the {@code BlockingServerCall<?, RespT>} type
- * expresses the same way {@code BlockingClientCall<?, RespT>} does on the client.
+ * inbound messages in through the package-private adapter {@link #inbound()} returns, on its own
+ * callback thread, and the user's override pulls them out with {@link #read()} / {@link
+ * #hasNext()} on the dispatched thread; for server-streaming calls ({@link #forOutboundOnly}) the
+ * request arrived as a parameter and only {@link #write} is meaningful, which the {@code
+ * BlockingServerCall<?, RespT>} type expresses the same way {@code BlockingClientCall<?, RespT>}
+ * does on the client.
  *
  * <p>The surface deliberately mirrors grpc-java's v2 blocking <em>client</em> handle, {@code
  * io.grpc.stub.BlockingClientCall}: {@code read()} returns null once the stream has closed (so it
@@ -42,7 +43,7 @@ import org.jspecify.annotations.Nullable;
  * released it inside {@code Condition.await()}, so grpc's callback thread never waits on handler
  * code. A delivery the protocol forbids fails loudly instead of being buffered or absorbed.
  */
-public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<ReqT> {
+public final class BlockingServerCall<ReqT, RespT> {
 
   private static final String OVER_DELIVERY =
       "Inbound message delivered while the previous one is still unread; "
@@ -53,6 +54,7 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
 
   private final ServerCallStreamObserver<RespT> responseObserver;
   private final BlockingResponseWriter<RespT> writer;
+  private final StreamObserver<ReqT> inboundObserver = new Inbound();
 
   private final ReentrantLock lock = new ReentrantLock();
   private final Condition changed = lock.newCondition();
@@ -87,6 +89,10 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
   }
 
   private BlockingServerCall(StreamObserver<RespT> responseObserver, boolean inbound) {
+    if (!(responseObserver instanceof ServerCallStreamObserver)) {
+      throw new IllegalArgumentException(
+          "responseObserver must be the ServerCallStreamObserver grpc passed to the service method");
+    }
     this.responseObserver = (ServerCallStreamObserver<RespT>) responseObserver;
     this.writer = new BlockingResponseWriter<>(responseObserver);
     if (inbound) {
@@ -149,8 +155,15 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
     return writer.write(response);
   }
 
-  @Override
-  public void onNext(ReqT value) {
+  /**
+   * The observer grpc hands inbound messages to; reachable only through {@link #inbound()}, so
+   * user code holding the handle cannot inject messages into its own stream.
+   */
+  StreamObserver<ReqT> inbound() {
+    return inboundObserver;
+  }
+
+  void onNext(ReqT value) {
     lock.lock();
     try {
       if (ended) {
@@ -166,14 +179,30 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
     }
   }
 
-  @Override
-  public void onCompleted() {
+  void onCompleted() {
     end(null);
   }
 
-  @Override
-  public void onError(Throwable t) {
+  void onError(Throwable t) {
     end(Status.fromThrowable(t));
+  }
+
+  /** Delegates grpc's inbound callbacks to the handle without widening its public surface. */
+  private final class Inbound implements StreamObserver<ReqT> {
+    @Override
+    public void onNext(ReqT value) {
+      BlockingServerCall.this.onNext(value);
+    }
+
+    @Override
+    public void onError(Throwable t) {
+      BlockingServerCall.this.onError(t);
+    }
+
+    @Override
+    public void onCompleted() {
+      BlockingServerCall.this.onCompleted();
+    }
   }
 
   private void end(@Nullable Status status) {

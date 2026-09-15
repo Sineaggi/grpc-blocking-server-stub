@@ -21,6 +21,10 @@ import java.util.concurrent.RejectedExecutionException;
  * <p>Every method body is dispatched onto a thread from the {@link BlockingCallDispatcher} rather
  * than run on grpc's per-call executor: that executor is serialized per call, so a body blocking
  * on it would starve its own inbound messages and readiness signals.
+ *
+ * <p>The {@code responseObserver} handed to the three streaming bridges must be the one grpc
+ * passed to the service method (a {@code ServerCallStreamObserver}), because the handle they build
+ * takes over readiness and inbound flow control on it; {@link #unaryCall} has no such requirement.
  */
 public final class BlockingServerCalls {
 
@@ -29,12 +33,22 @@ public final class BlockingServerCalls {
   /** A unary RPC: request in, response out. */
   @FunctionalInterface
   public interface UnaryMethod<ReqT, RespT> {
+    /**
+     * Handles one request and returns its response. Throwing {@link StatusException} fails the
+     * RPC with that exact status and trailers; any other throwable maps through the shared catch
+     * chain.
+     */
     RespT invoke(ReqT request) throws StatusException, InterruptedException;
   }
 
   /** A server-streaming RPC: request in, responses written to the (write-only) handle. */
   @FunctionalInterface
   public interface ServerStreamingMethod<ReqT, RespT> {
+    /**
+     * Handles one request, writing each response with {@code call.write(...)}. Returning
+     * completes the RPC; the request half of the handle is erased to {@code ?} because grpc
+     * already delivered the single request as a parameter.
+     */
     void invoke(ReqT request, BlockingServerCall<?, RespT> call)
         throws StatusException, InterruptedException;
   }
@@ -42,17 +56,31 @@ public final class BlockingServerCalls {
   /** A client-streaming RPC: requests read from the handle, one response returned. */
   @FunctionalInterface
   public interface ClientStreamingMethod<ReqT, RespT> {
+    /**
+     * Reads the inbound messages with {@code call.read()} until it returns {@code null} (the
+     * client half-closed), then returns the single response. The response half of the handle is
+     * erased to {@code ?} because the response goes back as the return value.
+     */
     RespT invoke(BlockingServerCall<ReqT, ?> call) throws StatusException, InterruptedException;
   }
 
   /** A bidi RPC: read and write on the same handle in whatever order the RPC needs. */
   @FunctionalInterface
   public interface BidiStreamingMethod<ReqT, RespT> {
+    /**
+     * Reads and writes on the same handle in whatever order the RPC needs; returning completes
+     * the RPC. Both halves of the handle stay live.
+     */
     void invoke(BlockingServerCall<ReqT, RespT> call) throws StatusException, InterruptedException;
   }
 
   // ---- definition-level factories (the io.grpc.kotlin.ServerCalls analogues) ----
 
+  /**
+   * Binds one unary RPC: the definition generated {@code bindService} adds for a {@code rpc Foo(A)
+   * returns (B)} method. Each call runs {@code method} on a thread from {@code dispatcher} and
+   * sends its return value, or the status its exception maps to.
+   */
   public static <ReqT, RespT> ServerMethodDefinition<ReqT, RespT> unaryServerMethodDefinition(
       BlockingCallDispatcher dispatcher,
       MethodDescriptor<ReqT, RespT> descriptor,
@@ -64,6 +92,11 @@ public final class BlockingServerCalls {
                 unaryCall(dispatcher, request, responseObserver, method)));
   }
 
+  /**
+   * Binds one server-streaming RPC: the definition generated {@code bindService} adds for a {@code
+   * returns (stream B)} method. Each call runs {@code method} on a thread from {@code dispatcher},
+   * completing the RPC when it returns.
+   */
   public static <ReqT, RespT>
       ServerMethodDefinition<ReqT, RespT> serverStreamingServerMethodDefinition(
           BlockingCallDispatcher dispatcher,
@@ -76,6 +109,11 @@ public final class BlockingServerCalls {
                 serverStreamingCall(dispatcher, request, responseObserver, method)));
   }
 
+  /**
+   * Binds one client-streaming RPC: the definition generated {@code bindService} adds for a {@code
+   * rpc Foo(stream A) returns (B)} method. Each call runs {@code method} on a thread from {@code
+   * dispatcher} and sends its return value once it stops reading.
+   */
   public static <ReqT, RespT>
       ServerMethodDefinition<ReqT, RespT> clientStreamingServerMethodDefinition(
           BlockingCallDispatcher dispatcher,
@@ -87,6 +125,11 @@ public final class BlockingServerCalls {
             responseObserver -> clientStreamingCall(dispatcher, responseObserver, method)));
   }
 
+  /**
+   * Binds one bidi RPC: the definition generated {@code bindService} adds for a {@code rpc
+   * Foo(stream A) returns (stream B)} method. Each call runs {@code method} on a thread from
+   * {@code dispatcher}, completing the RPC when it returns.
+   */
   public static <ReqT, RespT> ServerMethodDefinition<ReqT, RespT> bidiStreamingServerMethodDefinition(
       BlockingCallDispatcher dispatcher,
       MethodDescriptor<ReqT, RespT> descriptor,
@@ -99,6 +142,11 @@ public final class BlockingServerCalls {
 
   // ---- observer-level bridges (the io.grpc.stub.ServerCalls.async*Call analogues) ----
 
+  /**
+   * Bridges one unary call: dispatches {@code method} onto a thread from {@code dispatcher}, then
+   * sends its return value and completes. Unlike the streaming bridges, {@code responseObserver}
+   * may be any {@link StreamObserver}. A refused dispatch fails the RPC with {@code UNAVAILABLE}.
+   */
   public static <ReqT, RespT> void unaryCall(
       BlockingCallDispatcher dispatcher,
       ReqT request,
@@ -113,6 +161,12 @@ public final class BlockingServerCalls {
         });
   }
 
+  /**
+   * Bridges one server-streaming call: builds the write-only handle, then dispatches {@code
+   * method} onto a thread from {@code dispatcher} and completes when it returns. The handle is
+   * built before returning because {@code setOnReadyHandler} is only legal until then, so {@code
+   * responseObserver} must be the {@code ServerCallStreamObserver} grpc passed in.
+   */
   public static <ReqT, RespT> void serverStreamingCall(
       BlockingCallDispatcher dispatcher,
       ReqT request,
@@ -130,6 +184,13 @@ public final class BlockingServerCalls {
         });
   }
 
+  /**
+   * Bridges one client-streaming call: builds the handle, dispatches {@code method} onto a thread
+   * from {@code dispatcher}, and returns the observer grpc should push inbound messages into. The
+   * handle is built before returning because {@code setOnReadyHandler} and {@code
+   * disableAutoRequest} are only legal until then, so {@code responseObserver} must be the {@code
+   * ServerCallStreamObserver} grpc passed in.
+   */
   public static <ReqT, RespT> StreamObserver<ReqT> clientStreamingCall(
       BlockingCallDispatcher dispatcher,
       StreamObserver<RespT> responseObserver,
@@ -143,9 +204,15 @@ public final class BlockingServerCalls {
           responseObserver.onNext(method.invoke(call));
           responseObserver.onCompleted();
         });
-    return call;
+    return call.inbound();
   }
 
+  /**
+   * Bridges one bidi call: builds the handle, dispatches {@code method} onto a thread from {@code
+   * dispatcher}, and returns the observer grpc should push inbound messages into. Same
+   * before-return constraint as {@link #clientStreamingCall}, so {@code responseObserver} must be
+   * the {@code ServerCallStreamObserver} grpc passed in.
+   */
   public static <ReqT, RespT> StreamObserver<ReqT> bidiStreamingCall(
       BlockingCallDispatcher dispatcher,
       StreamObserver<RespT> responseObserver,
@@ -158,7 +225,7 @@ public final class BlockingServerCalls {
           method.invoke(call);
           responseObserver.onCompleted();
         });
-    return call;
+    return call.inbound();
   }
 
   /**
