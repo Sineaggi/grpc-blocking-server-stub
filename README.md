@@ -31,8 +31,10 @@ grpc-java's own generated code. It mirrors the three-part shape upstream uses fo
   falling back to `UNIMPLEMENTED`, just like upstream's `AsyncService`.
 - `<Service>BlockingImplBase`, an abstract `BindableService` implementing `BlockingService`, with a
   no-arg constructor and a `ThreadFactory` constructor. Extend this one.
-- A static `bindService(BlockingService, ThreadFactory)`, so any class implementing the interface can
-  be registered without extending the base, the same freedom upstream's static `bindService` gives.
+- A static `bindService(BlockingService)` and `bindService(BlockingService, ThreadFactory)`, so any
+  class implementing the interface can be registered without extending the base, the same freedom
+  upstream's static `bindService` gives. The one-argument form uses the same virtual-thread default
+  as the base class's no-arg constructor.
 
 Every RPC shape gets a synchronous method to override:
 
@@ -128,8 +130,9 @@ write on the same call.
     `io.grpc.stub.BlockingClientCall`: `read()` returns `null` once the stream has closed,
     `hasNext()` peeks without consuming, `write()` reports whether the client is still listening.
   - `BlockingCallDispatcher` — runs every RPC's blocking method body on a thread from the
-    `ThreadFactory` passed to the generated base class's constructor (typically a
-    virtual-thread-per-call factory), keeping the request-handling thread free while the blocking
+    `ThreadFactory` passed to the generated base class's constructor, or, with the no-arg
+    constructor, from `BlockingCallDispatcher.defaultThreadFactory()`: virtual threads on JDK 21+,
+    platform threads otherwise. That keeps the request-handling thread free while the blocking
     implementation runs. It propagates the calling thread's grpc `Context` onto that thread, and
     bridges the RPC's cancellation to a real `Thread.interrupt()` on it — so a handler blocked in an
     interruptible call (I/O, `Thread.sleep`, etc.) is actually pre-empted when the client cancels,
@@ -148,7 +151,7 @@ write on the same call.
     `unimplementedCall(MethodDescriptor)` is what the interface defaults throw.
 - **`example`** — the classic gRPC `route_guide` service implemented against the generated blocking
   stub (`RouteGuideServer`), plus real in-process end-to-end tests covering all four RPC shapes, the
-  server-streaming writer overload, and unimplemented-method behavior.
+  server-streaming call-handle overload, and unimplemented-method behavior.
 
 ## Using it
 
@@ -163,14 +166,14 @@ Wire the plugin into a module's Gradle build alongside the standard `protoc-gen-
 
 ```kotlin
 dependencies {
-  implementation("io.github.sineaggi.grpc.bss:grpc-bss-runtime:0.2.0")
+  implementation("io.github.sineaggi.grpc.bss:grpc-bss-runtime:1.0.0")
 }
 
 protobuf {
   protoc { artifact = "com.google.protobuf:protoc:<version>" }
   plugins {
     register("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:<version>" }
-    register("grpcbss") { artifact = "io.github.sineaggi.grpc.bss:grpc-bss-codegen:0.2.0:all@jar" }
+    register("grpcbss") { artifact = "io.github.sineaggi.grpc.bss:grpc-bss-codegen:1.0.0:all@jar" }
   }
   generateProtoTasks {
     all().configureEach { plugins { register("grpc"); register("grpcbss") } }
@@ -185,7 +188,8 @@ generates a small `java -jar` launcher script for protoc automatically.
 
 Then extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`, or implement
 `<Service>BlockingGrpc.BlockingService` on any class and register
-`<Service>BlockingGrpc.bindService(yourService, threadFactory)` with the server builder. The
+`<Service>BlockingGrpc.bindService(yourService)` — or
+`bindService(yourService, threadFactory)` to choose the threads yourself — with the server builder. The
 generated code uses only grpc-java's method and service descriptors, not its `ImplBase` or
 `AsyncService`. See [`example/build.gradle.kts`](example/build.gradle.kts) for an in-repo setup that
 feeds the same fat jar to the plugin via `path` instead of a published coordinate.
