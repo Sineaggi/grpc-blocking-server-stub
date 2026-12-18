@@ -169,9 +169,14 @@ write on the same call.
     Propagate it yourself, for example with an executor that wraps each task.
   - `NotOverriddenException` — a stack-trace-free singleton sentinel used internally to detect an
     unoverridden method and fall back to `UNIMPLEMENTED`.
-- **`example`** — the classic gRPC `route_guide` service implemented against the generated blocking
-  stub (`RouteGuideServer`), plus real in-process end-to-end tests covering all four RPC shapes, the
-  server-streaming writer overload, cancellation, and unimplemented-method behavior.
+- **`examples/routeguide`** — the classic gRPC `route_guide` service implemented against the
+  generated blocking stub (`RouteGuideServer`), plus real in-process end-to-end tests covering all
+  four RPC shapes, the server-streaming writer overload, cancellation, and unimplemented-method
+  behavior.
+- **`examples/spring-boot`** — the same service as a Spring Boot application on Spring Boot's own
+  gRPC starter (see [Spring Boot](#spring-boot)), tested over the network once per transport Spring
+  gRPC supports: grpc-netty-shaded (`test`), grpc-netty (`testNetty`) and grpc-servlet-jakarta on
+  Tomcat (`testServlet`), all sharing one set of tests in `testFixtures`.
 
 ## Using it
 
@@ -207,8 +212,55 @@ plugin artifact, so the classifier-less jar cannot be referenced this way. Given
 generates a small `java -jar` launcher script for protoc automatically.
 
 Then extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`. See
-[`example/build.gradle.kts`](example/build.gradle.kts) for an in-repo setup that feeds the same fat
-jar to the plugin via `path` instead of a published coordinate.
+[`grpcbss.example-conventions`](build-logic/src/main/kotlin/grpcbss.example-conventions.gradle.kts)
+for the in-repo setup the examples use, which feeds the same fat jar to the plugin via `path`
+instead of a published coordinate.
+
+### Spring Boot
+
+A generated service is a `BindableService`, so Spring Boot's gRPC starter
+(`spring-boot-starter-grpc-server`, Spring Boot 4.2+) serves it like any other once it is a bean.
+Hand it Boot's own `applicationTaskExecutor`:
+
+```java
+@Bean
+RouteGuideService routeGuideService(@Qualifier("applicationTaskExecutor") Executor executor) {
+  return new RouteGuideService(executor);
+}
+```
+
+```properties
+# applicationTaskExecutor starts a virtual thread per task.
+spring.threads.virtual.enabled=true
+# On shutdown: stop accepting calls, give in-flight ones this long, then cancel the rest...
+spring.grpc.server.shutdown.grace-period=30s
+# ...and interrupt any handler still running this long after that.
+spring.task.execution.shutdown.await-termination=true
+spring.task.execution.shutdown.await-termination-period=10s
+```
+
+The executor you pick decides how shutdown ends for a handler that ignores cancellation:
+
+| Executor | Shutdown |
+|---|---|
+| `applicationTaskExecutor` with `await-termination` (above) | Bounded: the handler is interrupted once the period passes, which the runtime reports as `CANCELLED`. |
+| `applicationTaskExecutor` without `await-termination` | Returns at once, leaving the handler running against an application context that is already closed. |
+| An `ExecutorService` bean of your own (e.g. `Executors.newVirtualThreadPerTaskExecutor()`) | Spring closes it with `close()`, which waits for every handler to finish, with no time limit. |
+
+A handler that does check cancellation stops when the grace period ends, without any interrupt.
+Spring's `GrpcExceptionHandler` beans apply as usual: an exception thrown by the blocking method
+reaches them even though it is thrown on the executor's thread.
+
+On the servlet transport (`grpc-servlet-jakarta` with `spring-boot-starter-webmvc`, which also needs
+`server.http2.enabled=true`), two things differ, both independent of this project:
+
+- `spring.grpc.server.shutdown.grace-period` does not apply. The web server's graceful shutdown
+  waits for in-flight calls instead, bounded by `spring.lifecycle.timeout-per-shutdown-phase`.
+- Error statuses reach the client as `INTERNAL` ("unexpected EOS on empty DATA frame"), from a
+  stock grpc-java service as much as from a blocking one.
+
+[`examples/spring-boot`](examples/spring-boot) is a complete application, with tests covering all of
+the above on each transport.
 
 ### Plugin options
 
@@ -258,11 +310,12 @@ The `hasNext()`-guarded loop compiles in Kotlin only with `call.read()!!`, for t
 ## Building
 
 ```
-./gradlew test
+./gradlew check
 ```
 
-Requires JDK 21+. This runs the full suite across all three modules, including `example`'s real
-in-process server/client end-to-end tests.
+Requires JDK 21+. This runs every module's tests, including `examples/routeguide`'s in-process
+end-to-end tests and `examples/spring-boot`'s network tests on each transport (`test` alone skips
+the `testNetty` and `testServlet` suites).
 
 ## Releasing
 

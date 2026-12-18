@@ -33,4 +33,5 @@ nmcpSettings {
 rootProject.name = "grpc-blocking-server-stub"
 include("codegen")
 include("runtime")
-include("example")
+include("examples:routeguide")
+include("examples:spring-boot")

@@ -4,16 +4,23 @@ javapoet = "1.13.0"
 grpc = "1.83.1"
 protobufGradlePlugin = "0.9.6"
 jspecify = "1.0.0"
+springBoot = "4.2.1"
 
 [libraries]
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
+protobuf-gradlePlugin = { module = "com.google.protobuf:protobuf-gradle-plugin", version.ref = "protobufGradlePlugin" }
 javapoet = { module = "com.squareup:javapoet", version.ref = "javapoet" }
 grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
 grpc-inprocess = { module = "io.grpc:grpc-inprocess", version.ref = "grpc" }
+grpc-netty = { module = "io.grpc:grpc-netty", version.ref = "grpc" }
+grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
+grpc-okhttp = { module = "io.grpc:grpc-okhttp", version.ref = "grpc" }
+grpc-servlet-jakarta = { module = "io.grpc:grpc-servlet-jakarta", version.ref = "grpc" }
 protoc = { module = "com.google.protobuf:protoc", version.ref = "protobuf" }
 grpcProtocGenGrpcJava = { module = "io.grpc:protoc-gen-grpc-java", version.ref = "grpc" }
-
-[plugins]
-protobuf = { id = "com.google.protobuf", version.ref = "protobufGradlePlugin" }
+spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+spring-boot-starter-grpc-server = { module = "org.springframework.boot:spring-boot-starter-grpc-server" }
+spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }

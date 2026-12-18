@@ -1,16 +1,12 @@
+// An example project: compiles its .proto files with protoc-gen-grpc-java plus this repo's own
+// protoc-gen-grpc-bss, built from :codegen.
 plugins {
     java
     id("grpcbss.java-conventions")
-    alias(libs.plugins.protobuf)
+    id("com.google.protobuf")
 }
 
-dependencies {
-    implementation(libs.protobuf.java)
-    implementation(libs.grpc.stub)
-    implementation(libs.grpc.protobuf)
-    implementation(project(":runtime"))
-    testImplementation(libs.grpc.inprocess)
-}
+val libs = versionCatalogs.named("libs")
 
 // Resolves codegen's fat jar (the same file published under the "all" classifier) through its
 // "grpc-bss-plugin-jar" variant. Handed to protobuf-gradle-plugin as a .jar `path`, which takes the
@@ -35,11 +31,11 @@ val bssPluginExecutable = bssPluginJar.map { it.singleFile }
 
 protobuf {
     protoc {
-        artifact = libs.protoc.get().toString()
+        artifact = libs.findLibrary("protoc").get().get().toString()
     }
     plugins {
         register("grpc") {
-            artifact = libs.grpcProtocGenGrpcJava.get().toString()
+            artifact = libs.findLibrary("grpcProtocGenGrpcJava").get().get().toString()
         }
         register("grpcbss") {
             path = bssPluginExecutable.get().path
