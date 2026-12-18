@@ -34,7 +34,7 @@ class GeneratedAnnotationsTest {
   @Test
   void generatedImplBaseIsMarkedGrpcGeneratedToo() throws IOException {
     // The nested ImplBase is where the generated method bodies live, and it is its own class
-    // file; JaCoCo only consults the annotations of the class it is analysing.
+    // file; JaCoCo only consults the annotations of the class it is analyzing.
     assertMarkedGrpcGenerated(RouteGuideBlockingGrpc.RouteGuideBlockingImplBase.class);
   }
 

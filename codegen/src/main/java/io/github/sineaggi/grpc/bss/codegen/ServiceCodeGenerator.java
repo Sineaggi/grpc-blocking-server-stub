@@ -25,7 +25,7 @@ public final class ServiceCodeGenerator {
   private static final ClassName ITERATOR = ClassName.get("java.util", "Iterator");
   private static final ClassName BLOCKING_SERVER_CALL =
       ClassName.get("io.github.sineaggi.grpc.bss.runtime", "BlockingServerCall");
-  private static final ClassName THREAD_FACTORY = ClassName.get("java.util.concurrent", "ThreadFactory");
+  private static final ClassName EXECUTOR = ClassName.get("java.util.concurrent", "Executor");
   private static final ClassName REJECTED_EXECUTION_EXCEPTION =
       ClassName.get("java.util.concurrent", "RejectedExecutionException");
   private static final ClassName BLOCKING_CALL_DISPATCHER =
@@ -73,10 +73,11 @@ public final class ServiceCodeGenerator {
    * subtypes, so they must precede the generic {@code RuntimeException} catch-all.
    *
    * <p>{@code InterruptedException} is caught alongside {@code CancellationException} for the
-   * same reason: it's how {@code BlockingCallDispatcher} bridges a canceled RPC's Context to the
-   * dispatched thread, so a user override that blocks directly (e.g. {@code Thread.sleep}) and
+   * same reason: an interrupt is how structured concurrency (and application code generally)
+   * cancels a thread, so a user override that blocks directly (e.g. {@code Thread.sleep}) and
    * lets it propagate gets the same {@code Status.CANCELLED} treatment as the cooperative
-   * checkpoints in {@code BlockingServerCall}/{@code BlockingResponseWriter} already give it.
+   * checkpoints in {@code BlockingServerCall}/{@code BlockingResponseWriter}. The dispatcher
+   * itself never interrupts: RPC cancellation reaches the body through its grpc {@code Context}.
    *
    * <p>A bare {@code RuntimeException} (or any other unchecked exception with no embedded {@link
    * io.grpc.Status}) maps through {@code Status.fromThrowable(e)}, which falls back to {@code
@@ -89,7 +90,7 @@ public final class ServiceCodeGenerator {
    *
    * <p>{@code Error} gets its own catch, last and broader than the {@code RuntimeException}
    * catch-all: report it as {@code Status.UNKNOWN} the same way, but then rethrow it rather than
-   * swallowing it. Dispatching onto {@code BlockingCallDispatcher}'s own thread steps outside
+   * swallowing it. Dispatching onto the executor's thread steps outside
    * grpc-java's own {@code catch (Throwable t)} safety net around invoking a service method (see
    * {@code ServerImpl.JumpToApplicationThreadServerStreamListener.internalClose}), which would
    * otherwise be what turns an escaped {@code Error} into a real status instead of an RPC that
@@ -163,9 +164,8 @@ public final class ServiceCodeGenerator {
       }
     }
 
-    // Every call shape now dispatches its body onto a thread from the injected ThreadFactory (see
-    // BlockingCallDispatcher), both so blocking work never occupies grpc's own call-handling
-    // executor and so cancellation can interrupt that thread independently of grpc's threadpool.
+    // Every call shape dispatches its body onto the injected Executor (see BlockingCallDispatcher),
+    // so blocking work never occupies grpc's own call-handling executor.
     TypeSpec.Builder implBaseBuilder =
         TypeSpec.classBuilder(serviceName + "BlockingImplBase")
             .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.ABSTRACT)
@@ -177,8 +177,8 @@ public final class ServiceCodeGenerator {
             .addMethod(
                 MethodSpec.constructorBuilder()
                     .addModifiers(Modifier.PROTECTED)
-                    .addParameter(THREAD_FACTORY, "threadFactory")
-                    .addStatement("this.dispatcher = new $T(threadFactory)", BLOCKING_CALL_DISPATCHER)
+                    .addParameter(EXECUTOR, "executor")
+                    .addStatement("this.dispatcher = new $T(executor)", BLOCKING_CALL_DISPATCHER)
                     .build());
 
     implBaseBuilder.addMethods(methods);
@@ -186,7 +186,7 @@ public final class ServiceCodeGenerator {
     // @NullMarked goes on the top-level class only: its scope covers the nested ImplBase. The
     // "generated" marker goes on both, because the nested ImplBase is its own class file and is
     // where every generated method body lives -- coverage tools such as JaCoCo only consult the
-    // annotations of the class they are analysing, so a marker on the wrapper alone would
+    // annotations of the class they are analyzing, so a marker on the wrapper alone would
     // exclude nothing that matters.
     addGeneratedMarker(implBaseBuilder);
     TypeSpec implBase = implBaseBuilder.build();
@@ -310,7 +310,10 @@ public final class ServiceCodeGenerator {
         .addException(InterruptedException.class)
         .addStatement("$T it = $N(request)", iteratorOfResponse, name)
         .beginControlFlow("while (it.hasNext())")
-        .addStatement("writer.write(it.next())")
+        // false means the call was canceled: stop pulling from a possibly expensive iterator.
+        .beginControlFlow("if (!writer.write(it.next()))")
+        .addStatement("return")
+        .endControlFlow()
         .endControlFlow()
         .build();
   }

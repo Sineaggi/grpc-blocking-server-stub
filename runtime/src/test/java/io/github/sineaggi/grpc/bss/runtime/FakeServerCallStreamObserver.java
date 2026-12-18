@@ -16,6 +16,7 @@ class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> {
   int disableAutoRequestCallCount;
   final AtomicBoolean ready = new AtomicBoolean(true);
   private final AtomicReference<Runnable> onReadyHandler = new AtomicReference<>();
+  private final AtomicReference<Runnable> onCancelHandler = new AtomicReference<>();
 
   @Override
   public void onNext(V value) {
@@ -41,7 +42,18 @@ class FakeServerCallStreamObserver<V> extends ServerCallStreamObserver<V> {
   }
 
   @Override
-  public void setOnCancelHandler(Runnable onCancelHandler) {}
+  public void setOnCancelHandler(Runnable onCancelHandler) {
+    this.onCancelHandler.set(onCancelHandler);
+  }
+
+  /** Simulates the client canceling, as grpc does: mark the call canceled, then notify. */
+  void cancel() {
+    cancelled.set(true);
+    Runnable handler = onCancelHandler.get();
+    if (handler != null) {
+      handler.run();
+    }
+  }
 
   @Override
   public void setCompression(String compression) {}

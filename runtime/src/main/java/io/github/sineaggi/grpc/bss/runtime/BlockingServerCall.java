@@ -17,10 +17,13 @@ import org.jspecify.annotations.Nullable;
  * io.grpc.stub.BlockingClientCall}: {@code read()} returns null once the stream has closed (so it
  * doubles as a loop condition), {@code hasNext()} peeks without consuming and throws the error
  * status, {@code write()} reports whether the peer is still listening. Its {@code halfClose()} and
- * {@code cancel()} have no server-side analogue -- returning from the override is the half-close.
+ * {@code cancel()} have no server-side analog -- returning from the override is the half-close.
  * The one intentional difference: where grpc's methods throw {@code InterruptedException}, these
- * map an interrupt to {@code StatusException(CANCELLED)}, because {@link BlockingCallDispatcher}
- * delivers RPC cancellation to the reading thread as an interrupt.
+ * map an interrupt to {@code StatusException(CANCELLED)}, so a handler cancelled by its own code
+ * (e.g. a {@code StructuredTaskScope} shutting down) ends with the same status as a canceled RPC.
+ * RPC cancellation itself needs no interrupt: if the client has not half-closed, grpc terminates the
+ * inbound stream with {@code CANCELLED}; if it has, the stream already ended normally and {@link
+ * #write} reports the cancellation by returning false.
  *
  * <p>The inbound protocol has two channels with different rules, and the state under the lock
  * models them separately so each rule is enforced exactly:
@@ -71,7 +74,7 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
 
   /**
    * Blocks until the next inbound message is available and returns it, or returns {@code null}
-   * once the client has half-closed. Throws the call's status if it failed or was cancelled, and
+   * once the client has half-closed. Throws the call's status if it failed or was canceled, and
    * {@code CANCELLED} if the reading thread is interrupted while waiting (the interrupt flag is
    * re-set). After the stream has ended, every further call keeps returning null or throwing.
    *
@@ -165,8 +168,7 @@ public final class BlockingServerCall<ReqT, RespT> implements StreamObserver<Req
   /**
    * A delivery the protocol forbids. grpc closes the call when the exception escapes the
    * callback, but nothing will ever complete this observer afterwards, so the violation has to
-   * terminate the stream for the reader as well -- otherwise a reader not wired through
-   * BlockingCallDispatcher (whose cancellation bridge would interrupt it) blocks forever.
+   * terminate the stream for the reader as well -- otherwise the reader blocks forever.
    * Message-first ordering still holds: an unread message is delivered before the status. Called
    * with the lock held.
    */

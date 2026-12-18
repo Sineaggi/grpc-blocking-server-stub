@@ -13,6 +13,8 @@ import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
 import java.util.Iterator;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -25,10 +27,12 @@ class UnimplementedMethodEndToEndTest {
   private static final class EmptyRouteGuideServer
       extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
-    EmptyRouteGuideServer() {
-      super(Thread.ofVirtual().factory());
+    EmptyRouteGuideServer(Executor executor) {
+      super(executor);
     }
   }
+
+  private final ExecutorService handlerExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
   private Server server;
   private ManagedChannel channel;
@@ -39,7 +43,7 @@ class UnimplementedMethodEndToEndTest {
     server =
         InProcessServerBuilder.forName(name)
             .executor(Executors.newVirtualThreadPerTaskExecutor())
-            .addService(new EmptyRouteGuideServer())
+            .addService(new EmptyRouteGuideServer(handlerExecutor))
             .build()
             .start();
     channel = InProcessChannelBuilder.forName(name).build();
@@ -50,6 +54,7 @@ class UnimplementedMethodEndToEndTest {
     channel.shutdownNow();
     server.shutdownNow();
     server.awaitTermination(5, TimeUnit.SECONDS);
+    handlerExecutor.close();
   }
 
   @Test

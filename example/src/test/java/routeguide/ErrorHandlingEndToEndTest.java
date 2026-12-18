@@ -12,6 +12,8 @@ import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
@@ -30,8 +32,8 @@ class ErrorHandlingEndToEndTest {
   private static final class ThrowingRouteGuideServer
       extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
-    ThrowingRouteGuideServer(ThreadFactory threadFactory) {
-      super(threadFactory);
+    ThrowingRouteGuideServer(Executor executor) {
+      super(executor);
     }
 
     @Override
@@ -68,11 +70,12 @@ class ErrorHandlingEndToEndTest {
   void getFeature_throwsError_reportsUnknownAndStillPropagatesToUncaughtHandler()
       throws Exception {
     CapturingThreadFactory threadFactory = new CapturingThreadFactory(Thread.ofVirtual().factory());
+    ExecutorService handlerExecutor = Executors.newThreadPerTaskExecutor(threadFactory);
     String name = "error-" + System.nanoTime();
     Server server =
         InProcessServerBuilder.forName(name)
             .executor(Executors.newVirtualThreadPerTaskExecutor())
-            .addService(new ThrowingRouteGuideServer(threadFactory))
+            .addService(new ThrowingRouteGuideServer(handlerExecutor))
             .build()
             .start();
     ManagedChannel channel = InProcessChannelBuilder.forName(name).build();
@@ -94,6 +97,7 @@ class ErrorHandlingEndToEndTest {
       channel.shutdownNow();
       server.shutdownNow();
       server.awaitTermination(5, TimeUnit.SECONDS);
+      handlerExecutor.close();
     }
   }
 }

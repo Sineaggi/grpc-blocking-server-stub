@@ -5,13 +5,18 @@ import io.grpc.StatusException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.Executor;
 import org.jspecify.annotations.NullMarked;
 
 @NullMarked
 public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
-  public RouteGuideServer() {
-    super(Thread.ofVirtual().factory());
+  /**
+   * @param executor runs each RPC body; typically {@code Executors.newVirtualThreadPerTaskExecutor()},
+   *     owned (and closed) by the application
+   */
+  public RouteGuideServer(Executor executor) {
+    super(executor);
   }
 
   private final List<Feature> features =
@@ -80,8 +85,8 @@ public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlo
     RouteNote note;
     while ((note = call.read()) != null) {
       for (RouteNote earlier : seen) {
-        if (earlier.getLocation().equals(note.getLocation())) {
-          call.write(earlier);
+        if (earlier.getLocation().equals(note.getLocation()) && !call.write(earlier)) {
+          return; // the client canceled; nothing more to send
         }
       }
       seen.add(note);

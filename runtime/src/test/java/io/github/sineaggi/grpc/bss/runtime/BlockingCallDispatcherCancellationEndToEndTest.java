@@ -1,6 +1,9 @@
 package io.github.sineaggi.grpc.bss.runtime;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.grpc.Context;
 
 import io.grpc.CallOptions;
 import io.grpc.ClientCall;
@@ -17,14 +20,17 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 /**
- * Real-grpc regression test proving BlockingCallDispatcher's Context-cancellation-to-interrupt
- * bridge actually pre-empts a blocking handler when the client cancels the call, not just when
- * the handler happens to hit a cooperative checkpoint (BlockingServerCall.hasNext()/read(),
- * BlockingResponseWriter.write()).
+ * Real-grpc test of how a client cancellation reaches a dispatched handler: through the call's
+ * {@link Context}, the same way grpc-java delivers it to any server handler, and never as a
+ * {@link Thread#interrupt()} (which would, among other things, close any socket the handler's
+ * virtual thread is blocked on).
  */
 class BlockingCallDispatcherCancellationEndToEndTest {
 
@@ -54,15 +60,16 @@ class BlockingCallDispatcherCancellationEndToEndTest {
           .build();
 
   @Test
-  void clientCancellation_interruptsBlockingHandlerThread() throws Exception {
+  void clientCancellation_cancelsTheHandlersContextWithoutInterruptingIt() throws Exception {
     String name = InProcessServerBuilder.generateName();
-    BlockingCallDispatcher dispatcher = new BlockingCallDispatcher(Thread.ofVirtual().factory());
+    ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    BlockingCallDispatcher dispatcher = new BlockingCallDispatcher(executor);
     CountDownLatch handlerStarted = new CountDownLatch(1);
-    CountDownLatch handlerInterrupted = new CountDownLatch(1);
+    CountDownLatch handlerSawCancellation = new CountDownLatch(1);
+    AtomicBoolean interrupted = new AtomicBoolean();
 
-    // Mirrors what generated unary code now does: dispatch the handler body onto its own thread
-    // via BlockingCallDispatcher, which propagates the per-call Context and bridges its
-    // cancellation to Thread.interrupt().
+    // Mirrors what generated unary code does: dispatch the handler body via BlockingCallDispatcher,
+    // which propagates the per-call Context.
     ServerServiceDefinition service =
         ServerServiceDefinition.builder("test")
             .addMethod(
@@ -72,13 +79,17 @@ class BlockingCallDispatcherCancellationEndToEndTest {
                         dispatcher.dispatch(
                             () -> {
                               handlerStarted.countDown();
-                              try {
-                                Thread.sleep(30_000);
-                                responseObserver.onNext(request);
-                                responseObserver.onCompleted();
-                              } catch (InterruptedException e) {
-                                handlerInterrupted.countDown();
+                              while (!Context.current().isCancelled()) {
+                                Thread.onSpinWait();
                               }
+                              // grpc cancels the Context on its own thread, so give any interrupt
+                              // sent alongside it time to land.
+                              try {
+                                Thread.sleep(200);
+                              } catch (InterruptedException e) {
+                                interrupted.set(true);
+                              }
+                              handlerSawCancellation.countDown();
                             })))
             .build();
 
@@ -103,12 +114,14 @@ class BlockingCallDispatcherCancellationEndToEndTest {
       clientCall.cancel("test cancellation", null);
 
       assertTrue(
-          handlerInterrupted.await(5, TimeUnit.SECONDS),
-          "handler thread should have been interrupted when the client cancelled the call");
+          handlerSawCancellation.await(5, TimeUnit.SECONDS),
+          "handler's Context should be canceled when the client cancels the call");
+      assertFalse(interrupted.get(), "the handler's thread must not be interrupted");
       assertTrue(clientDone.await(5, TimeUnit.SECONDS));
     } finally {
       channel.shutdownNow();
       server.shutdownNow();
+      executor.close();
     }
   }
 }

@@ -76,7 +76,7 @@ class ServiceCodeGeneratorTest {
   @Test
   void generate_generatedMarker_isOnNestedImplBaseToo() {
     // Every generated method body lives in the nested ImplBase, which is its own class file.
-    // Coverage tools (JaCoCo) only look at the annotations of the class being analysed, so the
+    // Coverage tools (JaCoCo) only look at the annotations of the class being analyzed, so the
     // marker on the outer wrapper alone would exclude nothing that matters.
     String source = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
 
@@ -191,9 +191,8 @@ class ServiceCodeGeneratorTest {
     assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
     assertFalse(source.contains("abstract HelloReply sayHello"), source);
     assertTrue(source.contains("private final BlockingCallDispatcher dispatcher;"), source);
-    assertTrue(
-        source.contains("protected GreeterBlockingImplBase(ThreadFactory threadFactory) {"),
-        source);
+    assertTrue(source.contains("protected GreeterBlockingImplBase(Executor executor) {"), source);
+    assertFalse(source.contains("ThreadFactory"), source);
   }
 
   @Test
@@ -257,7 +256,11 @@ class ServiceCodeGeneratorTest {
         source);
     assertTrue(source.contains("Iterator<Feature> it = listFeatures(request);"), source);
     assertTrue(source.contains("while (it.hasNext()) {"), source);
-    assertTrue(source.contains("writer.write(it.next());"), source);
+    // A false write() means the call was canceled: stop pulling from the iterator.
+    assertTrue(
+        source.contains(
+            "if (!writer.write(it.next())) {\n          return;\n        }\n      }"),
+        source);
     assertTrue(source.contains("throw NotOverriddenException.INSTANCE;"), source);
   }
 
@@ -335,10 +338,9 @@ class ServiceCodeGeneratorTest {
     assertTrue(source.contains("private final BlockingCallDispatcher dispatcher;"), source);
     assertFalse(source.contains("protected RouteGuideBlockingImplBase() {"), source);
     assertFalse(source.contains("Thread.ofVirtual()"), source);
-    assertTrue(
-        source.contains("protected RouteGuideBlockingImplBase(ThreadFactory threadFactory) {"), source);
-    assertTrue(
-        source.contains("this.dispatcher = new BlockingCallDispatcher(threadFactory);"), source);
+    assertTrue(source.contains("protected RouteGuideBlockingImplBase(Executor executor) {"), source);
+    assertTrue(source.contains("this.dispatcher = new BlockingCallDispatcher(executor);"), source);
+    assertFalse(source.contains("ThreadFactory"), source);
   }
 
   @Test
@@ -415,9 +417,8 @@ class ServiceCodeGeneratorTest {
 
   @Test
   void generate_serviceWithoutClientStreamingMethods_stillGetsADispatcher() {
-    // Unary and server-streaming methods now dispatch onto their own thread too (not just
-    // client-streaming/bidi), both to keep blocking work off grpc's own call-handling executor
-    // and so cancellation can interrupt that thread independently of grpc's threadpool.
+    // Unary and server-streaming methods dispatch onto the executor too (not just
+    // client-streaming/bidi), to keep blocking work off grpc's own call-handling executor.
     String unarySource = new ServiceCodeGenerator().generate(greeterFile()).get(0).toString();
     assertTrue(unarySource.contains("BlockingCallDispatcher"), unarySource);
     assertTrue(unarySource.contains("dispatcher.dispatch(() -> {"), unarySource);

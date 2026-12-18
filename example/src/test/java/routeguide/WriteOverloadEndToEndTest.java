@@ -11,6 +11,8 @@ import io.grpc.inprocess.InProcessServerBuilder;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -22,8 +24,8 @@ class WriteOverloadEndToEndTest {
   private static final class WriterStyleRouteGuideServer
       extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
-    WriterStyleRouteGuideServer() {
-      super(Thread.ofVirtual().factory());
+    WriterStyleRouteGuideServer(Executor executor) {
+      super(executor);
     }
 
     private final List<Feature> features =
@@ -58,6 +60,8 @@ class WriteOverloadEndToEndTest {
     }
   }
 
+  private final ExecutorService handlerExecutor = Executors.newVirtualThreadPerTaskExecutor();
+
   private Server server;
   private ManagedChannel channel;
 
@@ -67,7 +71,7 @@ class WriteOverloadEndToEndTest {
     server =
         InProcessServerBuilder.forName(name)
             .executor(Executors.newVirtualThreadPerTaskExecutor())
-            .addService(new WriterStyleRouteGuideServer())
+            .addService(new WriterStyleRouteGuideServer(handlerExecutor))
             .build()
             .start();
     channel = InProcessChannelBuilder.forName(name).build();
@@ -78,6 +82,7 @@ class WriteOverloadEndToEndTest {
     channel.shutdownNow();
     server.shutdownNow();
     server.awaitTermination(5, TimeUnit.SECONDS);
+    handlerExecutor.close();
   }
 
   @Test

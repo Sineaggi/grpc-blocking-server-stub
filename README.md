@@ -9,9 +9,9 @@ gRPC's generated Java server code comes in two flavors: an `ImplBase` you overri
 `protoc` plugin that generates a second `*BlockingImplBase` per service, where every RPC — unary,
 server-streaming, client-streaming, and bidi — is a plain, synchronous, exception-throwing Java method
 that reads and returns values directly, with no `StreamObserver` in sight. Each blocking method body
-runs on its own thread, created by a `ThreadFactory` you supply to the base class's constructor —
-pass `Thread.ofVirtual().factory()` and writing straightforward, sequential server code no longer
-costs you a platform thread per in-flight call.
+runs on the `Executor` you supply to the base class's constructor — pass
+`Executors.newVirtualThreadPerTaskExecutor()` and writing straightforward, sequential server code no
+longer costs you a platform thread per in-flight call.
 
 ## Why
 
@@ -39,8 +39,8 @@ service RouteGuide {
 ```java
 public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
-  public RouteGuideServer() {
-    super(Thread.ofVirtual().factory()); // every *BlockingImplBase requires an explicit ThreadFactory
+  public RouteGuideServer(Executor executor) {
+    super(executor); // e.g. Executors.newVirtualThreadPerTaskExecutor(), owned by your application
   }
 
   // Unary: take the request, return the response.
@@ -81,11 +81,11 @@ to a runtime `UNIMPLEMENTED` status at call time, delegating to grpc-java's own
 `ServerCalls.asyncUnimplementedUnaryCall`, so the message text matches what upstream grpc-java produces
 for an unimplemented method. Every RPC shape maps exceptions from the override the same way:
 `StatusException`/`StatusRuntimeException` pass through unchanged, so their original status (and any
-trailers) survive intact; a `CancellationException` (e.g. from a cancelled `StructuredTaskScope`) maps
+trailers) survive intact; a `CancellationException` (e.g. from a canceled `StructuredTaskScope`) maps
 to `Status.CANCELLED`; and any other unchecked exception maps through `Status.fromThrowable(e)` — which
 falls back to `Status.UNKNOWN` with the exception as its cause, not a hardcoded `Status.INTERNAL` — so a
 downstream `ServerInterceptor` can still remap it to something more specific. An `Error` gets the same
-`Status.UNKNOWN` treatment, then is rethrown rather than swallowed — dispatching onto its own thread steps
+`Status.UNKNOWN` treatment, then is rethrown rather than swallowed — dispatching onto the executor's thread steps
 outside grpc-java's own safety net around invoking a service method (which is what normally turns an
 escaped `Error` into a real status instead of a hung RPC), so this restores that guarantee at the
 dispatch boundary instead, the same "report, then rethrow" pattern grpc-java's own internals use.
@@ -93,9 +93,38 @@ dispatch boundary instead, the same "report, then rethrow" pattern grpc-java's o
 Every override method's `throws` clause also permits `InterruptedException`, for the same reason as
 `CancellationException`: it's caught and mapped to `Status.CANCELLED` too. This means you don't have to
 hand-roll a `catch (InterruptedException e)` in every method that makes an interruptible blocking call of
-its own (`Thread.sleep`, `BlockingQueue.take()`, etc.) just to convert it into a proper cancelled status
-— you can let it propagate, and `BlockingCallDispatcher`'s cancellation-to-interrupt bridge (see below)
-will already be the one delivering it when the RPC is actually cancelled.
+its own (`Thread.sleep`, `BlockingQueue.take()`, a `StructuredTaskScope` join, etc.) just to convert it
+into a proper canceled status — you can let it propagate.
+
+## Cancellation
+
+Cancellation is cooperative, exactly as in grpc-java: when the client cancels or the deadline expires,
+grpc cancels the call's `Context`, and the handler's thread is **never interrupted**. What that means
+for a running handler:
+
+| Blocked in… | What happens |
+|---|---|
+| `call.read()` / `call.hasNext()` | throws `StatusException(CANCELLED)` — if the client had already half-closed, it instead drains what was received and then reports end of stream; the next `write()` shows the cancellation |
+| `write()` | returns `false` (or throws `CANCELLED`) — on whichever thread is writing |
+| a grpc call to another service | canceled automatically; it inherits the call's `Context` and deadline — on the handler's thread. `Context` is thread-local, so work you fork (e.g. `StructuredTaskScope` subtasks) needs `Context.current().wrap(...)` to carry it |
+| anything else (`Thread.sleep`, JDBC, a non-grpc HTTP client, …) | runs to completion; the result is discarded |
+
+For that last group, do what you would in any grpc-java service: check
+`Context.current().isCancelled()` between steps, or hand the deadline to the library's own timeout:
+
+```java
+Deadline deadline = Context.current().getDeadline();
+if (deadline != null) {
+  statement.setQueryTimeout((int) Math.max(1, deadline.timeRemaining(TimeUnit.SECONDS)));
+}
+```
+
+Interrupting instead would be unsafe as a default: interrupting a virtual thread blocked in socket I/O
+*closes the socket*, so every canceled RPC caught mid-query would destroy a pooled database or HTTP
+connection.
+
+The server-streaming `Iterator` overload honors this for you: generated code stops pulling from your
+iterator as soon as a write reports the call was canceled.
 
 For the client-streaming case, `BlockingServerCall<Point, ?>`'s response-type generic is deliberately
 erased to `?` (the same convention grpc-java's own blocking client stubs use for the unused half of a
@@ -116,25 +145,33 @@ write on the same call.
     the stream has closed, `hasNext()` peeks without consuming, `write()` reports whether the
     client is still listening.
   - `BlockingResponseWriter<RespT>` — the write-only handle passed to the server-streaming writer
-    overload.
-  - `BlockingCallDispatcher` — runs every RPC's blocking method body on a thread from the
-    `ThreadFactory` passed to the generated base class's constructor (typically a
-    virtual-thread-per-call factory), keeping the request-handling thread free while the blocking
-    implementation runs. It propagates the calling thread's grpc `Context` onto that thread, and
-    bridges the RPC's cancellation to a real `Thread.interrupt()` on it — so a handler blocked in an
-    interruptible call (I/O, `Thread.sleep`, etc.) is actually pre-empted when the client cancels,
-    not just left to run to completion.
+    overload. Unlike a raw grpc `StreamObserver`, which leaves synchronizing concurrent writers to
+    the application, its `write()` (and so `BlockingServerCall.write()`) is safe to call from
+    several threads at once, e.g. subtasks streaming results as they finish: writes are serialized,
+    in whichever order the threads get their turn.
+  - `BlockingCallDispatcher` — runs every RPC's blocking method body on the `Executor` passed to
+    the generated base class's constructor, keeping grpc's request-handling thread free while the
+    blocking implementation runs, and propagates the call's grpc `Context` (deadline, cancellation,
+    values) onto it. See [Cancellation](#cancellation).
 
-    Only grpc `Context` crosses this boundary. Virtual threads don't support
-    `InheritableThreadLocal` (a deliberate JDK design choice), so anything your app keeps in a plain
-    `ThreadLocal`/`InheritableThreadLocal` — MDC, `SecurityContextHolder` in thread-local mode, a
-    tracer not wired through grpc `Context`, etc. — will not be visible inside a dispatched handler
-    unless you propagate it yourself.
+    The executor must run each task on another thread: grpc's thread is the one that delivers the
+    messages, readiness and cancellation the handler waits on. One that runs the task on the calling
+    thread (`Runnable::run`, Guava's `directExecutor()`, or a `ThreadPoolExecutor` with
+    `CallerRunsPolicy`, which does so whenever it is full) is detected, and the call fails with
+    `UNKNOWN` instead of deadlocking. Virtual threads are the intended fit; a fixed pool of platform
+    threads caps concurrent calls at its size. The executor is yours to own and shut down — and a
+    bounded executor that rejects when full (a `ThreadPoolExecutor`'s default `AbortPolicy`) is a
+    way to limit concurrent calls: a rejected task fails the call with `UNAVAILABLE`.
+
+    Only grpc `Context` crosses this boundary. A thread-local value — MDC, `SecurityContextHolder`
+    in thread-local mode, a tracer not wired through grpc `Context`, etc. — is not visible inside a
+    dispatched handler: the executor's threads don't carry your application's thread-locals.
+    Propagate it yourself, for example with an executor that wraps each task.
   - `NotOverriddenException` — a stack-trace-free singleton sentinel used internally to detect an
     unoverridden method and fall back to `UNIMPLEMENTED`.
 - **`example`** — the classic gRPC `route_guide` service implemented against the generated blocking
   stub (`RouteGuideServer`), plus real in-process end-to-end tests covering all four RPC shapes, the
-  server-streaming writer overload, and unimplemented-method behavior.
+  server-streaming writer overload, cancellation, and unimplemented-method behavior.
 
 ## Using it
 

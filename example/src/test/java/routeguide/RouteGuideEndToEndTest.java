@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 class RouteGuideEndToEndTest {
 
+  private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
   private Server server;
   private ManagedChannel channel;
 
@@ -29,7 +31,7 @@ class RouteGuideEndToEndTest {
     server =
         InProcessServerBuilder.forName(name)
             .executor(Executors.newVirtualThreadPerTaskExecutor())
-            .addService(new RouteGuideServer())
+            .addService(new RouteGuideServer(executor))
             .build()
             .start();
     channel = InProcessChannelBuilder.forName(name).build();
@@ -40,6 +42,7 @@ class RouteGuideEndToEndTest {
     channel.shutdownNow();
     server.shutdownNow();
     server.awaitTermination(5, TimeUnit.SECONDS);
+    executor.close();
   }
 
   @Test
