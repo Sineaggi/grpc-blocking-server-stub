@@ -33,7 +33,7 @@ class ErrorHandlingEndToEndTest {
       extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
     ThrowingRouteGuideServer(ThreadFactory threadFactory) {
-      super(threadFactory);
+      super(Executors.newThreadPerTaskExecutor(threadFactory));
     }
 
     @Override

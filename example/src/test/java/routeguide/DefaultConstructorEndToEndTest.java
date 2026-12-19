@@ -11,7 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The ThreadFactory is optional: with none supplied, bodies run on virtual threads on JDK 21+. */
+/** The executor is optional: with none supplied, bodies run on virtual threads on JDK 21+. */
 class DefaultConstructorEndToEndTest {
 
   private static final class ThreadReportingRouteGuide
@@ -51,7 +51,7 @@ class DefaultConstructorEndToEndTest {
   }
 
   @Test
-  void getFeature_withNoThreadFactorySupplied_runsOnAVirtualThread() {
+  void getFeature_withNoExecutorSupplied_runsOnAVirtualThread() {
     RouteGuideGrpc.RouteGuideBlockingStub client = RouteGuideGrpc.newBlockingStub(channel);
     Feature feature = client.getFeature(Point.getDefaultInstance());
     assertEquals("true", feature.getName());

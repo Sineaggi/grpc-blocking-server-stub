@@ -66,7 +66,7 @@ class StaticBindEndToEndTest {
             .executor(serverExecutor)
             .addService(
                 RouteGuideBlockingGrpc.bindService(
-                    new PlainRouteGuide(), Thread.ofVirtual().factory()))
+                    new PlainRouteGuide(), Executors.newVirtualThreadPerTaskExecutor()))
             .build()
             .start();
     channel = InProcessChannelBuilder.forName(name).build();
@@ -87,8 +87,8 @@ class StaticBindEndToEndTest {
   }
 
   @Test
-  void getFeature_boundWithoutAThreadFactory_isServedOnAVirtualThread() throws Exception {
-    // The ThreadFactory-free overload, mirroring upstream's static bindService(AsyncService)
+  void getFeature_boundWithoutAnExecutor_isServedOnAVirtualThread() throws Exception {
+    // The executor-free overload, mirroring upstream's static bindService(AsyncService)
     // arity: with none supplied the dispatcher defaults to virtual threads on JDK 21+.
     String name = "static-bind-default-" + System.nanoTime();
     Server defaultServer =

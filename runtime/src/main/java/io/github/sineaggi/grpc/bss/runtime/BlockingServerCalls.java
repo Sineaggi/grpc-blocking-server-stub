@@ -144,7 +144,8 @@ public final class BlockingServerCalls {
   /**
    * Bridges one unary call: dispatches {@code method} onto a thread from {@code dispatcher}, then
    * sends its return value and completes. Unlike the streaming bridges, {@code responseObserver}
-   * may be any {@link StreamObserver}. A refused dispatch fails the RPC with {@code UNAVAILABLE}.
+   * may be any {@link StreamObserver}. A refused dispatch fails the RPC with {@code UNAVAILABLE},
+   * and an executor that tries to run the body on grpc's thread fails it with {@code INTERNAL}.
    */
   public static <ReqT, RespT> void unaryCall(
       BlockingCallDispatcher dispatcher,
@@ -268,6 +269,11 @@ public final class BlockingServerCalls {
       dispatcher.dispatch(() -> run(responseObserver, body));
     } catch (RejectedExecutionException e) {
       report(responseObserver, Status.UNAVAILABLE.withCause(e).asRuntimeException());
+    } catch (IllegalStateException e) {
+      // The executor tried to run the body inline; see BlockingCallDispatcher.dispatch.
+      report(
+          responseObserver,
+          Status.INTERNAL.withDescription(e.getMessage()).withCause(e).asRuntimeException());
     }
   }
 
@@ -276,12 +282,11 @@ public final class BlockingServerCalls {
    * Order matters: {@code CancellationException} and {@code StatusRuntimeException} are {@link
    * RuntimeException} subtypes, so they must precede the generic {@code RuntimeException} clause.
    *
-   * <p>{@code InterruptedException} is caught alongside {@code CancellationException} because it is
-   * how {@link BlockingCallDispatcher} bridges a canceled RPC's Context to the dispatched thread:
-   * an override that blocks directly (e.g. {@code Thread.sleep}) and lets it propagate gets the
-   * same {@code Status.CANCELLED} as the cooperative checkpoints in {@link BlockingServerCall}
-   * already give it. The interrupt flag is re-set first, as a well-behaved catcher of
-   * InterruptedException should.
+   * <p>{@code InterruptedException} is caught alongside {@code CancellationException}. The
+   * dispatcher never interrupts a body, so an interrupt comes from the body's own code or from its
+   * executor shutting down; either way the body was told to stop, and it gets the same {@code
+   * Status.CANCELLED} as the cooperative checkpoints in {@link BlockingServerCall} give it. The
+   * interrupt flag is re-set first, as a well-behaved catcher of InterruptedException should.
    *
    * <p>{@code StatusException}/{@code StatusRuntimeException} pass through {@code onError}
    * unchanged so their original status and any trailers survive intact. Any other unchecked

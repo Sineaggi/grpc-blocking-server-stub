@@ -32,8 +32,7 @@ public final class ServiceCodeGenerator {
   private static final ClassName SERVER_SERVICE_DEFINITION =
       ClassName.get("io.grpc", "ServerServiceDefinition");
   private static final ClassName ITERATOR = ClassName.get("java.util", "Iterator");
-  private static final ClassName THREAD_FACTORY =
-      ClassName.get("java.util.concurrent", "ThreadFactory");
+  private static final ClassName EXECUTOR = ClassName.get("java.util.concurrent", "Executor");
   private static final ClassName BLOCKING_SERVER_CALL =
       ClassName.get(RUNTIME_PACKAGE, "BlockingServerCall");
   private static final ClassName BLOCKING_SERVER_CALLS =
@@ -123,7 +122,7 @@ public final class ServiceCodeGenerator {
     bindBody.add("\n.build();\n$<$<");
 
     // Mirrors upstream's static bindService(AsyncService) arity: the base class already has a
-    // no-arg constructor, so the static bind should not be the one place a ThreadFactory is
+    // no-arg constructor, so the static bind should not be the one place an Executor is
     // mandatory.
     MethodSpec defaultBind =
         MethodSpec.methodBuilder("bindService")
@@ -132,14 +131,13 @@ public final class ServiceCodeGenerator {
             .addParameter(blockingServiceName, "service")
             .addStatement("return bindService(service, new $T())", BLOCKING_CALL_DISPATCHER)
             .build();
-    MethodSpec publicBind =
+    MethodSpec executorBind =
         MethodSpec.methodBuilder("bindService")
             .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
             .returns(SERVER_SERVICE_DEFINITION)
             .addParameter(blockingServiceName, "service")
-            .addParameter(THREAD_FACTORY, "threadFactory")
-            .addStatement(
-                "return bindService(service, new $T(threadFactory))", BLOCKING_CALL_DISPATCHER)
+            .addParameter(EXECUTOR, "executor")
+            .addStatement("return bindService(service, new $T(executor))", BLOCKING_CALL_DISPATCHER)
             .build();
     MethodSpec privateBind =
         MethodSpec.methodBuilder("bindService")
@@ -167,9 +165,8 @@ public final class ServiceCodeGenerator {
             .addMethod(
                 MethodSpec.constructorBuilder()
                     .addModifiers(Modifier.PROTECTED)
-                    .addParameter(THREAD_FACTORY, "threadFactory")
-                    .addStatement(
-                        "this.dispatcher = new $T(threadFactory)", BLOCKING_CALL_DISPATCHER)
+                    .addParameter(EXECUTOR, "executor")
+                    .addStatement("this.dispatcher = new $T(executor)", BLOCKING_CALL_DISPATCHER)
                     .build())
             .addMethod(
                 MethodSpec.methodBuilder("bindService")
@@ -198,7 +195,7 @@ public final class ServiceCodeGenerator {
         wrapperBuilder
             .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
             .addMethod(defaultBind)
-            .addMethod(publicBind)
+            .addMethod(executorBind)
             .addMethod(privateBind)
             .addType(serviceInterface.build())
             .addType(implBaseBuilder.build())

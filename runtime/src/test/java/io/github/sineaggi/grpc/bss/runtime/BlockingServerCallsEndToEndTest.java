@@ -78,7 +78,8 @@ class BlockingServerCallsEndToEndTest {
 
   @BeforeEach
   void start() throws Exception {
-    BlockingCallDispatcher dispatcher = new BlockingCallDispatcher(Thread.ofVirtual().factory());
+    BlockingCallDispatcher dispatcher =
+        new BlockingCallDispatcher(Executors.newVirtualThreadPerTaskExecutor());
     ServerServiceDefinition service =
         ServerServiceDefinition.builder("test")
             .addMethod(

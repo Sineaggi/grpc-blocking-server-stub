@@ -175,11 +175,9 @@ class ServiceCodeGeneratorTest {
     assertTrue(source.contains("private final BlockingCallDispatcher dispatcher;"), source);
     assertTrue(source.contains("protected GreeterBlockingImplBase() {"), source);
     assertTrue(source.contains("this.dispatcher = new BlockingCallDispatcher();"), source);
-    assertTrue(
-        source.contains("protected GreeterBlockingImplBase(ThreadFactory threadFactory) {"),
-        source);
-    assertTrue(
-        source.contains("this.dispatcher = new BlockingCallDispatcher(threadFactory);"), source);
+    assertFalse(source.contains("ThreadFactory"), source);
+    assertTrue(source.contains("protected GreeterBlockingImplBase(Executor executor) {"), source);
+    assertTrue(source.contains("this.dispatcher = new BlockingCallDispatcher(executor);"), source);
     assertTrue(source.contains("public final ServerServiceDefinition bindService() {"), source);
     assertTrue(
         source.contains("return GreeterBlockingGrpc.bindService(this, dispatcher);"), source);
@@ -200,7 +198,12 @@ class ServiceCodeGeneratorTest {
             "public static ServerServiceDefinition bindService(BlockingService service,"),
         source);
     assertTrue(
-        source.contains("return bindService(service, new BlockingCallDispatcher(threadFactory));"),
+        source.contains(
+            "public static ServerServiceDefinition bindService(BlockingService service,"
+                + " Executor executor) {"),
+        source);
+    assertTrue(
+        source.contains("return bindService(service, new BlockingCallDispatcher(executor));"),
         source);
     assertTrue(
         source.contains(

@@ -5,13 +5,14 @@ import io.grpc.StatusException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.Executors;
 import org.jspecify.annotations.NullMarked;
 
 @NullMarked
 public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
   public RouteGuideServer() {
-    super(Thread.ofVirtual().factory());
+    super(Executors.newVirtualThreadPerTaskExecutor());
   }
 
   private final List<Feature> features =

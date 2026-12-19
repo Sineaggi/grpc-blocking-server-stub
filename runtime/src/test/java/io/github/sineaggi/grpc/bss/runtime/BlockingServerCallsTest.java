@@ -19,6 +19,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,7 +31,10 @@ import org.junit.jupiter.api.Test;
 class BlockingServerCallsTest {
 
   private static final ThreadFactory VIRTUAL = Thread.ofVirtual().factory();
-  private static final ThreadFactory DECLINING = runnable -> null;
+  private static final Executor REJECTING =
+      runnable -> {
+        throw new RejectedExecutionException("full");
+      };
 
   private static final MethodDescriptor.Marshaller<String> STRING_MARSHALLER =
       new MethodDescriptor.Marshaller<String>() {
@@ -111,7 +117,11 @@ class BlockingServerCallsTest {
   }
 
   private static BlockingCallDispatcher dispatcher(ThreadFactory factory) {
-    return new BlockingCallDispatcher(factory);
+    return new BlockingCallDispatcher(Executors.newThreadPerTaskExecutor(factory));
+  }
+
+  private static BlockingCallDispatcher dispatcher(Executor executor) {
+    return new BlockingCallDispatcher(executor);
   }
 
   // ---- unary: happy path and every row of the shared catch chain ----
@@ -266,7 +276,7 @@ class BlockingServerCallsTest {
     TerminatingObserver<String> resp = new TerminatingObserver<>();
     AtomicBoolean ran = new AtomicBoolean();
     BlockingServerCalls.unaryCall(
-        dispatcher(DECLINING),
+        dispatcher(REJECTING),
         "req",
         resp,
         request -> {
@@ -303,7 +313,7 @@ class BlockingServerCallsTest {
     // writer registers it) must exist even when dispatch is refused.
     TerminatingObserver<String> resp = new TerminatingObserver<>();
     BlockingServerCalls.serverStreamingCall(
-        dispatcher(DECLINING), "req", resp, (request, call) -> {});
+        dispatcher(REJECTING), "req", resp, (request, call) -> {});
     assertTrue(resp.hasOnReadyHandler());
     assertEquals(Status.Code.UNAVAILABLE, resp.errorStatus().getCode());
   }
@@ -355,7 +365,7 @@ class BlockingServerCallsTest {
   void clientStreamingCall_rejectedDispatch_reportsUnavailable() {
     TerminatingObserver<String> resp = new TerminatingObserver<>();
     StreamObserver<String> inbound =
-        BlockingServerCalls.clientStreamingCall(dispatcher(DECLINING), resp, call -> "never");
+        BlockingServerCalls.clientStreamingCall(dispatcher(REJECTING), resp, call -> "never");
     assertNotNull(inbound, "the inbound observer is returned even when dispatch is refused");
     assertEquals(Status.Code.UNAVAILABLE, resp.errorStatus().getCode());
   }
@@ -386,7 +396,7 @@ class BlockingServerCallsTest {
   void bidiStreamingCall_rejectedDispatch_reportsUnavailable() {
     TerminatingObserver<String> resp = new TerminatingObserver<>();
     StreamObserver<String> inbound =
-        BlockingServerCalls.bidiStreamingCall(dispatcher(DECLINING), resp, call -> {});
+        BlockingServerCalls.bidiStreamingCall(dispatcher(REJECTING), resp, call -> {});
     assertNotNull(inbound, "the inbound observer is returned even when dispatch is refused");
     assertEquals(Status.Code.UNAVAILABLE, resp.errorStatus().getCode());
   }

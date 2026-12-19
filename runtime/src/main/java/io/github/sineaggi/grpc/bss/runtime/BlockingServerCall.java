@@ -24,8 +24,9 @@ import org.jspecify.annotations.Nullable;
  * status, {@code write()} reports whether the peer is still listening. Its {@code halfClose()} and
  * {@code cancel()} have no server-side analogue -- returning from the override is the half-close.
  * The one intentional difference: where grpc's methods throw {@code InterruptedException}, these
- * map an interrupt to {@code StatusException(CANCELLED)}, because {@link BlockingCallDispatcher}
- * delivers RPC cancellation to the reading thread as an interrupt.
+ * map an interrupt to {@code StatusException(CANCELLED)}. RPC cancellation itself never arrives as
+ * an interrupt: it is the Context being canceled, which grpc reports to this handle directly, so
+ * {@code read()}, {@code hasNext()} and {@code write()} wake without one.
  *
  * <p>The inbound protocol has two channels with different rules, and the state under the lock
  * models them separately so each rule is enforced exactly:
@@ -228,9 +229,8 @@ public final class BlockingServerCall<ReqT, RespT> {
   /**
    * A delivery the protocol forbids. grpc closes the call when the exception escapes the callback,
    * but nothing will ever complete this observer afterwards, so the violation has to terminate the
-   * stream for the reader as well -- otherwise a reader not wired through BlockingCallDispatcher
-   * (whose cancellation bridge would interrupt it) blocks forever. Message-first ordering still
-   * holds: an unread message is delivered before the status. Called with the lock held.
+   * stream for the reader as well -- otherwise the reader blocks forever. Message-first ordering
+   * still holds: an unread message is delivered before the status. Called with the lock held.
    */
   private IllegalStateException violation(String description) {
     if (!ended) {

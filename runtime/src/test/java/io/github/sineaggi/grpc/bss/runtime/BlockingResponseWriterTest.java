@@ -219,4 +219,86 @@ class BlockingResponseWriterTest {
       grpcThread.join(2_000);
     }
   }
+
+  @Test
+  void write_returnsFalseWhenCancelledWhileWaitingForReady_withoutAnInterrupt() throws Exception {
+    FakeServerCallStreamObserver<String> resp = new FakeServerCallStreamObserver<>();
+    resp.ready.set(false);
+    BlockingResponseWriter<String> writer = new BlockingResponseWriter<>(resp);
+    CountDownLatch writeReturned = new CountDownLatch(1);
+    AtomicBoolean result = new AtomicBoolean(true);
+
+    Thread writerThread =
+        new Thread(
+            () -> {
+              try {
+                result.set(writer.write("reply1"));
+              } catch (StatusException e) {
+                throw new RuntimeException(e);
+              } finally {
+                writeReturned.countDown();
+              }
+            });
+    writerThread.start();
+    assertFalse(
+        writeReturned.await(200, TimeUnit.MILLISECONDS), "write should block while not ready");
+
+    resp.cancel();
+
+    assertTrue(
+        writeReturned.await(2, TimeUnit.SECONDS),
+        "cancellation alone must wake a writer waiting for readiness");
+    assertFalse(result.get(), "write reports a canceled call by returning false");
+    assertTrue(resp.values.isEmpty());
+    writerThread.join(2_000);
+  }
+
+  @Test
+  void cancellation_isNotHeldUpByAWriteInProgress() throws Exception {
+    CountDownLatch inOnNext = new CountDownLatch(1);
+    CountDownLatch releaseOnNext = new CountDownLatch(1);
+    FakeServerCallStreamObserver<String> resp =
+        new FakeServerCallStreamObserver<String>() {
+          @Override
+          public void onNext(String value) {
+            inOnNext.countDown();
+            try {
+              releaseOnNext.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        };
+    BlockingResponseWriter<String> writer = new BlockingResponseWriter<>(resp);
+    Thread writerThread =
+        new Thread(
+            () -> {
+              try {
+                writer.write("reply1");
+              } catch (StatusException e) {
+                throw new RuntimeException(e);
+              }
+            });
+    writerThread.start();
+    assertTrue(inOnNext.await(2, TimeUnit.SECONDS), "writer should be inside onNext");
+
+    // grpc runs cancel (and onReady) handlers on its own thread; they must not wait for a write.
+    CountDownLatch cancelReturned = new CountDownLatch(1);
+    Thread grpcThread =
+        new Thread(
+            () -> {
+              resp.cancel();
+              cancelReturned.countDown();
+            });
+    grpcThread.start();
+    try {
+      assertTrue(
+          cancelReturned.await(1, TimeUnit.SECONDS),
+          "the cancel handler must not block behind an in-progress onNext");
+    } finally {
+      releaseOnNext.countDown();
+      writerThread.join(2_000);
+      grpcThread.join(2_000);
+    }
+  }
 }

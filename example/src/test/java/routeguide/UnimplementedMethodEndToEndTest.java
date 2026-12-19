@@ -28,7 +28,7 @@ class UnimplementedMethodEndToEndTest {
       extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
     EmptyRouteGuideServer() {
-      super(Thread.ofVirtual().factory());
+      super(Executors.newVirtualThreadPerTaskExecutor());
     }
   }
 

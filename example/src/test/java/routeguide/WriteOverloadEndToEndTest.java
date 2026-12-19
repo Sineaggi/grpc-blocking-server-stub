@@ -25,7 +25,7 @@ class WriteOverloadEndToEndTest {
       extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
     WriterStyleRouteGuideServer() {
-      super(Thread.ofVirtual().factory());
+      super(Executors.newVirtualThreadPerTaskExecutor());
     }
 
     private final List<Feature> features =

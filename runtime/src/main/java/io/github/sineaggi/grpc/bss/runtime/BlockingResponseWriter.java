@@ -25,9 +25,9 @@ final class BlockingResponseWriter<RespT> {
   private final ReentrantLock writeLock = new ReentrantLock();
 
   /**
-   * Guards only the readiness wait. Separate from {@link #writeLock} so grpc's onReady callback,
-   * which runs on grpc's own thread, never waits behind a write in progress. Lock order is always
-   * writeLock, then lock; the callback takes only lock.
+   * Guards only the readiness wait. Separate from {@link #writeLock} so grpc's onReady/onCancel
+   * callbacks, which run on grpc's own thread, never wait behind a write in progress. Lock order is
+   * always writeLock, then lock; the callbacks take only lock.
    */
   private final ReentrantLock lock = new ReentrantLock();
 
@@ -35,7 +35,11 @@ final class BlockingResponseWriter<RespT> {
 
   BlockingResponseWriter(StreamObserver<RespT> responseObserver) {
     this.responseObserver = (ServerCallStreamObserver<RespT>) responseObserver;
+    // A writer waiting for readiness has to wake on cancellation too: a canceled stream never
+    // becomes ready again. Registering a cancel handler also stops grpc from throwing out of
+    // onNext() once the call is canceled; write() reports that case by returning false instead.
     this.responseObserver.setOnReadyHandler(this::signalChange);
+    this.responseObserver.setOnCancelHandler(this::signalChange);
   }
 
   private void signalChange() {
@@ -52,7 +56,7 @@ final class BlockingResponseWriter<RespT> {
    * to be ready -- if necessary.
    *
    * @return true if the message was handed to grpc; false, without sending, if the call has been
-   *     canceled
+   *     canceled, including while this method was waiting
    * @throws StatusException {@code CANCELLED} if the calling thread is interrupted before or while
    *     waiting (the interrupt flag is re-set); or the status of a failure inside grpc's {@code
    *     onNext}
