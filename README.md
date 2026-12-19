@@ -10,8 +10,8 @@ gRPC's generated Java server code comes in two flavors: an `ImplBase` you overri
 interface and a `<Service>BlockingImplBase`, where every RPC — unary,
 server-streaming, client-streaming, and bidi — is a plain, synchronous, exception-throwing Java method
 that reads and returns values directly, with no `StreamObserver` in sight. Each blocking method body
-runs on its own thread: by default a virtual thread on JDK 21+, or a `ThreadFactory` you pass to the
-base class's constructor. Writing straightforward, sequential server code no longer costs you a
+runs off grpc's own threads: by default on a virtual thread per call on JDK 21+, or on the
+`Executor` you pass to the base class's constructor. Writing straightforward, sequential server code no longer costs you a
 platform thread per in-flight call.
 
 ## Why
@@ -30,8 +30,8 @@ grpc-java's own generated code. It mirrors the three-part shape upstream uses fo
 - `BlockingService`, an interface with one `default` method per RPC (two for server-streaming), each
   falling back to `UNIMPLEMENTED`, just like upstream's `AsyncService`.
 - `<Service>BlockingImplBase`, an abstract `BindableService` implementing `BlockingService`, with a
-  no-arg constructor and a `ThreadFactory` constructor. Extend this one.
-- A static `bindService(BlockingService)` and `bindService(BlockingService, ThreadFactory)`, so any
+  no-arg constructor and an `Executor` constructor. Extend this one.
+- A static `bindService(BlockingService)` and `bindService(BlockingService, Executor)`, so any
   class implementing the interface can be registered without extending the base, the same freedom
   upstream's static `bindService` gives. The one-argument form uses the same virtual-thread default
   as the base class's no-arg constructor.
@@ -51,7 +51,7 @@ service RouteGuide {
 public final class RouteGuideServer extends RouteGuideBlockingGrpc.RouteGuideBlockingImplBase {
 
   public RouteGuideServer() {
-    super(Thread.ofVirtual().factory()); // optional: the no-arg constructor already defaults to virtual threads
+    super(Executors.newVirtualThreadPerTaskExecutor()); // optional: the no-arg constructor already defaults to virtual threads
   }
 
   // Unary: take the request, return the response.
@@ -106,15 +106,48 @@ grpc-java's own internals use.
 Every override method's `throws` clause also permits `InterruptedException`, for the same reason as
 `CancellationException`: it's caught and mapped to `Status.CANCELLED` too. This means you don't have to
 hand-roll a `catch (InterruptedException e)` in every method that makes an interruptible blocking call of
-its own (`Thread.sleep`, `BlockingQueue.take()`, etc.) just to convert it into a proper cancelled status
-— you can let it propagate, and `BlockingCallDispatcher`'s cancellation-to-interrupt bridge (see below)
-will already be the one delivering it when the RPC is actually cancelled.
+its own (`Thread.sleep`, `BlockingQueue.take()`, etc.) just to convert it into a proper canceled status.
+The runtime itself never interrupts a handler (see [Cancellation](#cancellation)); an interrupt comes
+from your own code or from the executor shutting down.
 
 For the client-streaming case, `BlockingServerCall<Point, ?>`'s response-type generic is deliberately
 erased to `?` (the same convention grpc-java's own blocking client stubs use for the unused half of a
 call) — the response goes back via the method's return value, so the parameter type makes `write()`
 uncallable with a real argument. Bidi keeps both generics live since it genuinely needs to read and
 write on the same call.
+
+`write()` is safe to call from several threads at once: writes are serialized, and go out in
+whichever order the threads get their turn.
+
+## Cancellation
+
+Cancellation is cooperative, exactly as in grpc-java: when the client cancels or the deadline expires,
+grpc cancels the call's `Context`, and the handler's thread is **never interrupted**. What that means
+for a running handler:
+
+| Blocked in… | What happens |
+|---|---|
+| `call.read()` / `call.hasNext()` | throws `StatusException(CANCELLED)` — if the client had already half-closed, it instead drains what was received and then reports end of stream; the next `write()` shows the cancellation |
+| `write()` | returns `false` (or throws `CANCELLED`) — on whichever thread is writing |
+| a grpc call to another service | canceled automatically; it inherits the call's `Context` and deadline — on the handler's thread. `Context` is thread-local, so work you fork (e.g. `StructuredTaskScope` subtasks) needs `Context.current().wrap(...)` to carry it |
+| anything else (`Thread.sleep`, JDBC, a non-grpc HTTP client, …) | runs to completion; the result is discarded |
+
+For that last group, do what you would in any grpc-java service: check
+`Context.current().isCancelled()` between steps, or hand the deadline to the library's own timeout:
+
+```java
+Deadline deadline = Context.current().getDeadline();
+if (deadline != null) {
+  statement.setQueryTimeout((int) Math.max(1, deadline.timeRemaining(TimeUnit.SECONDS)));
+}
+```
+
+Interrupting instead would be unsafe as a default: interrupting a virtual thread blocked in socket I/O
+*closes the socket*, so every canceled RPC caught mid-query would destroy a pooled database or HTTP
+connection.
+
+The server-streaming `Iterator` overload honors this for you: generated code stops pulling from your
+iterator as soon as a write reports the call was canceled.
 
 ## Modules
 
@@ -129,14 +162,17 @@ write on the same call.
     meaningful. Deliberately the same shape and contract as grpc-java's v2 blocking client handle,
     `io.grpc.stub.BlockingClientCall`: `read()` returns `null` once the stream has closed,
     `hasNext()` peeks without consuming, `write()` reports whether the client is still listening.
-  - `BlockingCallDispatcher` — runs every RPC's blocking method body on a thread from the
-    `ThreadFactory` passed to the generated base class's constructor, or, with the no-arg
-    constructor, from `BlockingCallDispatcher.defaultThreadFactory()`: virtual threads on JDK 21+,
-    platform threads otherwise. That keeps the request-handling thread free while the blocking
-    implementation runs. It propagates the calling thread's grpc `Context` onto that thread, and
-    bridges the RPC's cancellation to a real `Thread.interrupt()` on it — so a handler blocked in an
-    interruptible call (I/O, `Thread.sleep`, etc.) is actually pre-empted when the client cancels,
-    not just left to run to completion.
+  - `BlockingCallDispatcher` — runs every RPC's blocking method body on the `Executor` passed to
+    the generated base class's constructor or, with the no-arg constructor, on a new thread per
+    call: a virtual thread on JDK 21+, a platform thread otherwise. That keeps grpc's own threads, which deliver the messages, readiness and cancellation
+    a blocking body waits for, free while it runs. It propagates the calling thread's grpc `Context`
+    onto the body's thread. The executor must run each task on another thread; one that runs it on
+    the calling thread (`Runnable::run`, `CallerRunsPolicy` once a pool is saturated) fails the RPC
+    with `INTERNAL` rather than deadlocking it, and a rejected task fails it with `UNAVAILABLE`.
+    A bounded pool caps how many calls run at once.
+
+    To run calls on threads you build yourself, wrap the factory:
+    `Executors.newThreadPerTaskExecutor(threadFactory)`.
 
     Only grpc `Context` crosses this boundary. Virtual threads don't support
     `InheritableThreadLocal` (a deliberate JDK design choice), so anything your app keeps in a plain
@@ -149,9 +185,14 @@ write on the same call.
     above. The observer-level `unaryCall`/`serverStreamingCall`/`clientStreamingCall`/`bidiStreamingCall`
     are public too, so a hand-written async `ImplBase` can make a single method blocking.
     `unimplementedCall(MethodDescriptor)` is what the interface defaults throw.
-- **`example`** — the classic gRPC `route_guide` service implemented against the generated blocking
-  stub (`RouteGuideServer`), plus real in-process end-to-end tests covering all four RPC shapes, the
-  server-streaming call-handle overload, and unimplemented-method behavior.
+- **`examples/routeguide`** — the classic gRPC `route_guide` service implemented against the
+  generated blocking stub (`RouteGuideServer`), plus real in-process end-to-end tests covering all
+  four RPC shapes, the server-streaming call-handle overload, cancellation, and unimplemented-method
+  behavior.
+- **`examples/spring-boot`** — the same service as a Spring Boot application on Spring Boot's own
+  gRPC starter (see [Spring Boot](#spring-boot)), tested over the network once per transport Spring
+  gRPC supports: grpc-netty-shaded (`test`), grpc-netty (`testNetty`) and grpc-servlet-jakarta on
+  Tomcat (`testServlet`), all sharing one set of tests in `testFixtures`.
 
 ## Using it
 
@@ -189,10 +230,57 @@ generates a small `java -jar` launcher script for protoc automatically.
 Then extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`, or implement
 `<Service>BlockingGrpc.BlockingService` on any class and register
 `<Service>BlockingGrpc.bindService(yourService)` — or
-`bindService(yourService, threadFactory)` to choose the threads yourself — with the server builder. The
-generated code uses only grpc-java's method and service descriptors, not its `ImplBase` or
-`AsyncService`. See [`example/build.gradle.kts`](example/build.gradle.kts) for an in-repo setup that
-feeds the same fat jar to the plugin via `path` instead of a published coordinate.
+`bindService(yourService, executor)` to choose the threads yourself — with the server builder. The generated code uses only grpc-java's method and
+service descriptors, not its `ImplBase` or `AsyncService`. See
+[`grpcbss.example-conventions`](build-logic/src/main/kotlin/grpcbss.example-conventions.gradle.kts)
+for the in-repo setup the examples use: the same `:all@jar` coordinate, substituted with the fat jar
+built by `:codegen`.
+
+### Spring Boot
+
+A generated service is a `BindableService`, so Spring Boot's gRPC starter
+(`spring-boot-starter-grpc-server`, Spring Boot 4.2+) serves it like any other once it is a bean.
+Hand it Boot's own `applicationTaskExecutor`:
+
+```java
+@Bean
+RouteGuideService routeGuideService(@Qualifier("applicationTaskExecutor") Executor executor) {
+  return new RouteGuideService(executor);
+}
+```
+
+```properties
+# applicationTaskExecutor starts a virtual thread per task.
+spring.threads.virtual.enabled=true
+# On shutdown: stop accepting calls, give in-flight ones this long, then cancel the rest...
+spring.grpc.server.shutdown.grace-period=30s
+# ...and interrupt any handler still running this long after that.
+spring.task.execution.shutdown.await-termination=true
+spring.task.execution.shutdown.await-termination-period=10s
+```
+
+The executor you pick decides how shutdown ends for a handler that ignores cancellation:
+
+| Executor | Shutdown |
+|---|---|
+| `applicationTaskExecutor` with `await-termination` (above) | Bounded: the handler is interrupted once the period passes, which the runtime reports as `CANCELLED`. |
+| `applicationTaskExecutor` without `await-termination` | Returns at once, leaving the handler running against an application context that is already closed. |
+| An `ExecutorService` bean of your own (e.g. `Executors.newVirtualThreadPerTaskExecutor()`) | Spring closes it with `close()`, which waits for every handler to finish, with no time limit. |
+
+A handler that does check cancellation stops when the grace period ends, without any interrupt.
+Spring's `GrpcExceptionHandler` beans apply as usual: an exception thrown by the blocking method
+reaches them even though it is thrown on the executor's thread.
+
+On the servlet transport (`grpc-servlet-jakarta` with `spring-boot-starter-webmvc`, which also needs
+`server.http2.enabled=true`), two things differ, both independent of this project:
+
+- `spring.grpc.server.shutdown.grace-period` does not apply. The web server's graceful shutdown
+  waits for in-flight calls instead, bounded by `spring.lifecycle.timeout-per-shutdown-phase`.
+- Error statuses reach the client as `INTERNAL` ("unexpected EOS on empty DATA frame"), from a
+  stock grpc-java service as much as from a blocking one.
+
+[`examples/spring-boot`](examples/spring-boot) is a complete application, with tests covering all of
+the above on each transport.
 
 ### Plugin options
 
@@ -242,11 +330,12 @@ The `hasNext()`-guarded loop compiles in Kotlin only with `call.read()!!`, for t
 ## Building
 
 ```
-./gradlew test
+./gradlew check
 ```
 
-Requires JDK 21+. This runs the full suite across all three modules, including `example`'s real
-in-process server/client end-to-end tests.
+Requires JDK 21+. This runs every module's tests, including `examples/routeguide`'s in-process
+end-to-end tests and `examples/spring-boot`'s network tests on each transport (`test` alone skips
+the `testNetty` and `testServlet` suites), plus the Spotless format check.
 
 ## Releasing
 
