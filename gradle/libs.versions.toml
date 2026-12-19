@@ -5,8 +5,16 @@ grpc = "1.83.1"
 protobufGradlePlugin = "0.10.1"
 jspecify = "1.0.0"
 springBoot = "4.2.1"
+errorprone = "2.54.0"
+nullaway = "0.14.4"
+errorproneGradlePlugin = "5.2.0"
+nullawayGradlePlugin = "3.3.0"
 
 [libraries]
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
+errorprone-gradlePlugin = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version.ref = "errorproneGradlePlugin" }
+nullaway-gradlePlugin = { module = "net.ltgt.gradle:gradle-nullaway-plugin", version.ref = "nullawayGradlePlugin" }
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 protobuf-gradlePlugin = { module = "com.google.protobuf:protobuf-gradle-plugin", version.ref = "protobufGradlePlugin" }
 javapoet = { module = "com.squareup:javapoet", version.ref = "javapoet" }

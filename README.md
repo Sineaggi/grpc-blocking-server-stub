@@ -337,6 +337,12 @@ Requires JDK 21+. This runs every module's tests, including `examples/routeguide
 end-to-end tests and `examples/spring-boot`'s network tests on each transport (`test` alone skips
 the `testNetty` and `testServlet` suites), plus the Spotless format check.
 
+Every compile runs [Error Prone](https://errorprone.info/), and production code also runs
+[NullAway](https://github.com/uber/NullAway) against the `@NullMarked` packages, including the
+`*BlockingGrpc` classes generated in the examples. Error Prone's warnings fail the build everywhere
+except the two modules compiled with `--release 8`, where javac's own unavoidable warning about
+jspecify's annotations rules out `-Werror`; NullAway and Error Prone errors fail those too.
+
 ## Releasing
 
 Releases are cut by GitHub Actions; the only manual step is publishing a GitHub Release.

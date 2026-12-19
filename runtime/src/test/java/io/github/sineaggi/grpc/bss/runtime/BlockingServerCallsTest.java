@@ -298,8 +298,8 @@ class BlockingServerCallsTest {
         "ab",
         resp,
         (request, call) -> {
-          for (char c : request.toCharArray()) {
-            call.write(String.valueOf(c));
+          for (int i = 0; i < request.length(); i++) {
+            call.write(String.valueOf(request.charAt(i)));
           }
         });
     resp.awaitTerminal();

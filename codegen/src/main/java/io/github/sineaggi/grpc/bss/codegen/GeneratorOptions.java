@@ -72,7 +72,7 @@ public final class GeneratorOptions {
   public static GeneratorOptions parse(String parameter) {
     Nullness nullness = DEFAULTS.nullness;
     GeneratedMarker generated = DEFAULTS.generated;
-    for (String raw : parameter.split(",")) {
+    for (String raw : parameter.split(",", -1)) {
       String option = raw.trim();
       if (option.isEmpty()) {
         continue;

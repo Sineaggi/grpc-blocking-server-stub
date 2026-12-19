@@ -289,7 +289,9 @@ public abstract class TransportIntegrationTest {
           }
           return Feature.getDefaultInstance();
         };
-    CompletableFuture.runAsync(() -> blockingStub().getFeature(KNOWN));
+    // The call fails once the application closes under it; only the handler's side is checked.
+    CompletableFuture<?> unused =
+        CompletableFuture.runAsync(() -> blockingStub().getFeature(KNOWN));
     assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
 
     assertThat(closeAsync().get(30, TimeUnit.SECONDS)).isLessThan(Duration.ofSeconds(10));

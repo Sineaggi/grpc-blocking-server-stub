@@ -9,4 +9,6 @@ repositories {
 
 dependencies {
     implementation(libs.protobuf.gradlePlugin)
+    implementation(libs.errorprone.gradlePlugin)
+    implementation(libs.nullaway.gradlePlugin)
 }
