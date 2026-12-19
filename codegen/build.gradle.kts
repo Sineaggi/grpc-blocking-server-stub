@@ -53,9 +53,9 @@ val fatJar =
         }
     }
 
-// Shares the fat jar with other projects in this build (the example) as a proper variant -- the
+// Shares the fat jar with other projects in this build (the examples) as a proper variant -- the
 // Gradle-idiomatic way to hand a task output across projects, and the same file external consumers
-// get from Maven Central under the "all" classifier. Not an installDist launcher script: the example
+// get from Maven Central under the "all" classifier. Not an installDist launcher script: the examples
 // should exercise the exact artifact and the same `java -jar` trampoline route as everyone else.
 val bssPluginJar =
     configurations.consumable("bssPluginJar") {

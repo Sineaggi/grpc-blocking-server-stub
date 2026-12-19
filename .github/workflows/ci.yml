@@ -24,7 +24,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Test
-        run: ./gradlew clean spotlessCheck test --no-daemon
+        run: ./gradlew clean check --no-daemon
 
   # Every push to main publishes <next>-SNAPSHOT to Central's snapshot repository (the version
   # is derived from the latest release tag by grpcbss.publish-conventions). Never runs for pull

@@ -1,16 +1,12 @@
+// An example project: compiles its .proto files with protoc-gen-grpc-java plus this repo's own
+// protoc-gen-grpc-bss, built from :codegen.
 plugins {
     java
     id("grpcbss.java-conventions")
-    alias(libs.plugins.protobuf)
+    id("com.google.protobuf")
 }
 
-dependencies {
-    implementation(libs.protobuf.java)
-    implementation(libs.grpc.stub)
-    implementation(libs.grpc.protobuf)
-    implementation(project(":runtime"))
-    testImplementation(libs.grpc.inprocess)
-}
+val libs = versionCatalogs.named("libs")
 
 // The grpcbss plugin is declared exactly as an external consumer would declare it: a Maven
 // coordinate for the fat jar under the "all" classifier, handed to protobuf-gradle-plugin as an
@@ -40,11 +36,11 @@ configurations.named { it == "protobufToolsLocator_grpcbss" }.configureEach {
 
 protobuf {
     protoc {
-        artifact = libs.protoc.get().toString()
+        artifact = libs.findLibrary("protoc").get().get().toString()
     }
     plugins {
         register("grpc") {
-            artifact = libs.grpcProtocGenGrpcJava.get().toString()
+            artifact = libs.findLibrary("grpcProtocGenGrpcJava").get().get().toString()
         }
         register("grpcbss") {
             artifact = bssPluginCoordinate
