@@ -28,7 +28,6 @@ testing {
             }
         }
         register<JvmTestSuite>("testNetty") {
-            useJUnitJupiter()
             dependencies {
                 implementation(project())
                 implementation(testFixtures(project()))
@@ -36,7 +35,6 @@ testing {
             }
         }
         register<JvmTestSuite>("testServlet") {
-            useJUnitJupiter()
             dependencies {
                 implementation(project())
                 implementation(testFixtures(project()))

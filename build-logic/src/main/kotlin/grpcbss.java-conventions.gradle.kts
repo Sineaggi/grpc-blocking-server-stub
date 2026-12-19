@@ -13,7 +13,7 @@ java {
 
 testing {
     suites {
-        named<JvmTestSuite>("test") {
+        withType<JvmTestSuite>().configureEach {
             useJUnitJupiter("6.0.1")
             targets.configureEach {
                 testTask.configure {
