@@ -23,6 +23,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # xdl-fmt ships in the Gradle distribution, which the wrapper unpacks under a hashed directory.
+      - name: Check XDL formatting
+        run: |
+          ./gradlew --version --no-daemon > /dev/null
+          version=$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-bin\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)
+          xdl_fmt=$(echo "${GRADLE_USER_HOME:-$HOME/.gradle}"/wrapper/dists/gradle-"$version"-bin/*/gradle-"$version"/tools/bin/xdl-fmt)
+          git ls-files -z '*.xdl' '*.xdls' | xargs -0 sh "$xdl_fmt" --check
+
       - name: Test
         run: ./gradlew clean check --no-daemon
 
