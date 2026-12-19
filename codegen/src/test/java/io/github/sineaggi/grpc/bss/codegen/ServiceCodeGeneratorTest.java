@@ -244,7 +244,9 @@ class ServiceCodeGeneratorTest {
         source);
     assertTrue(source.contains("Iterator<Feature> it = listFeatures(request);"), source);
     assertTrue(source.contains("while (it.hasNext()) {"), source);
-    assertTrue(source.contains("call.write(it.next());"), source);
+    // A false write() means the call was canceled: stop pulling from the iterator.
+    assertTrue(source.contains("if (!call.write(it.next())) {"), source);
+    assertTrue(source.contains("return;"), source);
     assertTrue(
         source.contains(
             ".addMethod(BlockingServerCalls.serverStreamingServerMethodDefinition(dispatcher,"

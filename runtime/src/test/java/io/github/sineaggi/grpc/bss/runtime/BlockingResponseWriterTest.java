@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -119,5 +120,103 @@ class BlockingResponseWriterTest {
     assertInstanceOf(StatusException.class, thrown.get());
     assertEquals(Status.Code.CANCELLED, ((StatusException) thrown.get()).getStatus().getCode());
     writerThread.join(2_000);
+  }
+
+  @Test
+  void write_fromSeveralThreadsAtOnce_neverOverlapsInsideOnNext() throws Exception {
+    AtomicInteger inFlight = new AtomicInteger();
+    AtomicInteger maxInFlight = new AtomicInteger();
+    AtomicInteger delivered = new AtomicInteger();
+    FakeServerCallStreamObserver<String> resp =
+        new FakeServerCallStreamObserver<String>() {
+          @Override
+          public void onNext(String value) {
+            // grpc's ServerCall allows one call at a time; record any overlap.
+            maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+            long end = System.nanoTime() + 20_000;
+            while (System.nanoTime() < end) {
+              Thread.onSpinWait();
+            }
+            inFlight.decrementAndGet();
+            delivered.incrementAndGet();
+          }
+        };
+    BlockingResponseWriter<String> writer = new BlockingResponseWriter<>(resp);
+    int threads = 4;
+    int writesPerThread = 200;
+    CountDownLatch go = new CountDownLatch(1);
+    Thread[] writers = new Thread[threads];
+    for (int t = 0; t < threads; t++) {
+      writers[t] =
+          new Thread(
+              () -> {
+                try {
+                  go.await();
+                  for (int i = 0; i < writesPerThread; i++) {
+                    writer.write("reply");
+                  }
+                } catch (Exception e) {
+                  throw new RuntimeException(e);
+                }
+              });
+      writers[t].start();
+    }
+
+    go.countDown();
+    for (Thread w : writers) {
+      w.join(10_000);
+    }
+
+    assertEquals(threads * writesPerThread, delivered.get());
+    assertEquals(1, maxInFlight.get(), "onNext must never run on two threads at once");
+  }
+
+  @Test
+  void onReadyCallback_isNotHeldUpByAWriteInProgress() throws Exception {
+    CountDownLatch inOnNext = new CountDownLatch(1);
+    CountDownLatch releaseOnNext = new CountDownLatch(1);
+    FakeServerCallStreamObserver<String> resp =
+        new FakeServerCallStreamObserver<String>() {
+          @Override
+          public void onNext(String value) {
+            inOnNext.countDown();
+            try {
+              releaseOnNext.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+            }
+          }
+        };
+    BlockingResponseWriter<String> writer = new BlockingResponseWriter<>(resp);
+    Thread writerThread =
+        new Thread(
+            () -> {
+              try {
+                writer.write("reply1");
+              } catch (StatusException e) {
+                throw new RuntimeException(e);
+              }
+            });
+    writerThread.start();
+    assertTrue(inOnNext.await(2, TimeUnit.SECONDS), "writer should be inside onNext");
+
+    // grpc runs the onReady handler on its own thread; it must not wait for a write.
+    CountDownLatch readyReturned = new CountDownLatch(1);
+    Thread grpcThread =
+        new Thread(
+            () -> {
+              resp.setReady(true);
+              readyReturned.countDown();
+            });
+    grpcThread.start();
+    try {
+      assertTrue(
+          readyReturned.await(1, TimeUnit.SECONDS),
+          "the onReady handler must not block behind an in-progress onNext");
+    } finally {
+      releaseOnNext.countDown();
+      writerThread.join(2_000);
+      grpcThread.join(2_000);
+    }
   }
 }

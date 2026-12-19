@@ -275,7 +275,10 @@ public final class ServiceCodeGenerator {
             ParameterizedTypeName.get(BLOCKING_SERVER_CALL, WILDCARD, responseType), "call")
         .addStatement("$T it = $N(request)", iteratorOfResponse, name)
         .beginControlFlow("while (it.hasNext())")
-        .addStatement("call.write(it.next())")
+        // false means the call was canceled: stop pulling from a possibly expensive iterator.
+        .beginControlFlow("if (!call.write(it.next()))")
+        .addStatement("return")
+        .endControlFlow()
         .endControlFlow()
         .build();
   }

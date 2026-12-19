@@ -150,6 +150,13 @@ public final class BlockingServerCall<ReqT, RespT> {
     }
   }
 
+  /**
+   * Sends {@code response}, blocking while the transport is not ready. Returns false, without
+   * sending, once the call has been canceled, so a producer loop can stop. Safe to call from
+   * several threads at once: writes are serialized, in whichever order the threads get their turn.
+   * Throws {@code CANCELLED} if the writing thread is interrupted while waiting (the interrupt flag
+   * is re-set).
+   */
   public boolean write(RespT response) throws StatusException {
     return writer.write(response);
   }
