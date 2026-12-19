@@ -93,7 +93,7 @@ interface default throws `BlockingServerCalls.unimplementedCall(...)`, a `Status
 `UNIMPLEMENTED` with the same description text upstream grpc-java produces for an unimplemented
 method. Every RPC shape maps exceptions from the override the same way:
 `StatusException`/`StatusRuntimeException` pass through unchanged, so their original status (and any
-trailers) survive intact; a `CancellationException` (e.g. from a cancelled `StructuredTaskScope`) maps
+trailers) survive intact; a `CancellationException` (e.g. from a canceled `StructuredTaskScope`) maps
 to `Status.CANCELLED`; and any other unchecked exception maps through `Status.fromThrowable(e)` — which
 falls back to `Status.UNKNOWN` with the exception as its cause, not a hardcoded `Status.INTERNAL` — so a
 downstream `ServerInterceptor` can still remap it to something more specific. An `Error` gets the same

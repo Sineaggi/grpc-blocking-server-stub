@@ -63,7 +63,7 @@ public final class BlockingCallDispatcher {
   }
 
   /**
-   * The lookup behind {@link #defaultThreadFactory()}, parameterised on the {@code Thread.Builder}
+   * The lookup behind {@link #defaultThreadFactory()}, parameterized on the {@code Thread.Builder}
    * class name so a test on a JDK that has virtual threads can still exercise the fallback path by
    * naming a class that does not exist.
    */

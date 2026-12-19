@@ -105,7 +105,7 @@ public final class BlockingServerCall<ReqT, RespT> {
 
   /**
    * Blocks until the next inbound message is available and returns it, or returns {@code null} once
-   * the client has half-closed. Throws the call's status if it failed or was cancelled, and {@code
+   * the client has half-closed. Throws the call's status if it failed or was canceled, and {@code
    * CANCELLED} if the reading thread is interrupted while waiting (the interrupt flag is re-set).
    * After the stream has ended, every further call keeps returning null or throwing.
    *

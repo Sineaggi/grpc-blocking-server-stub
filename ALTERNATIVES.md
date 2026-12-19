@@ -86,7 +86,7 @@ public void listFeatures(Rectangle request, BlockingServerCall<?, Feature> call)
 - It is a breaking change for anyone who overrode the iterator form in 0.3.0, which includes the
   README's own example. (0.4.0 already changes the handle form's parameter type from the old
   writer type to `BlockingServerCall<?, Resp>`, so most of that cost is paid either way.)
-- `writeAll` is a new method on a public runtime type, and its semantics on a cancelled call
+- `writeAll` is a new method on a public runtime type, and its semantics on a canceled call
   (stop early and return false, or throw) would need deciding and documenting.
 
 ### Where this stands
