@@ -1,0 +1,18 @@
+protocPlugin {
+  mainClass "io.github.sineaggi.grpc.bss.codegen.Main"
+  executableName "protoc-gen-grpc-bss"
+  dependencies {
+    implementation [
+      :protobuf.java,
+      :javapoet,
+    ]
+    // Annotations only; nothing here needs jspecify at run time (a missing annotation class is
+    // ignored by the JVM), so it stays off the POM.
+    compileOnly [:jspecify]
+  }
+  publishing {
+    artifactId "grpc-bss-codegen"
+    name "protoc-gen-grpc-bss"
+    description "protoc plugin generating blocking gRPC server stubs. The classifier-less jar is a regular library with POM dependencies; the \"all\" classifier is a self-contained fat jar runnable via \"java -jar\" and usable as a protobuf-gradle-plugin artifact."
+  }
+}

@@ -212,7 +212,7 @@ plugin artifact, so the classifier-less jar cannot be referenced this way. Given
 generates a small `java -jar` launcher script for protoc automatically.
 
 Then extend the generated `<Service>BlockingGrpc.<Service>BlockingImplBase`. See
-[`grpcbss.example-conventions`](build-logic/src/main/kotlin/grpcbss.example-conventions.gradle.kts)
+[`GrpcExampleReaction`](build-logic/src/main/java/grpcbss/build/GrpcExampleReaction.java)
 for the in-repo setup the examples use, which feeds the same fat jar to the plugin via `path`
 instead of a published coordinate.
 

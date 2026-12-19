@@ -1,0 +1,6 @@
+settings {
+  plugins [{ id "declarative-plugins" }]
+  dependencyResolutionManagement {
+    repositories [:gradlePluginPortal, :mavenCentral]
+  }
+}

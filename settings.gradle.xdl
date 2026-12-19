@@ -1,0 +1,43 @@
+settings {
+  rootProject {
+    name "grpc-blocking-server-stub"
+  }
+  pluginManagement {
+    includedBuilds ["build-logic"]
+  }
+  plugins [
+    { id "grpcbss.ecosystem" },
+  ]
+  dependencyResolutionManagement {
+    repositories [:mavenCentral]
+  }
+  include [
+    "codegen",
+    "runtime",
+    "examples:routeguide",
+    "examples:spring-boot",
+  ]
+  defaults [
+    JavaComponent {
+      javaVersion 21
+      group "io.github.sineaggi.grpc.bss"
+      junitJupiterVersion "6.0.1"
+    },
+    // The published artifacts run on Java 8.
+    JavaComponent & Publishable {
+      javaRelease 8
+    },
+    Publishing {
+      url "https://github.com/Sineaggi/grpc-blocking-server-stub"
+      vendor "Clayton Walker"
+      license {
+        name "Apache-2.0"
+        url "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      }
+      scm {
+        connection "scm:git:git@github.com:Sineaggi/grpc-blocking-server-stub.git"
+        url "https://github.com/Sineaggi/grpc-blocking-server-stub"
+      }
+    },
+  ]
+}

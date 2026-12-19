@@ -1,0 +1,155 @@
+package grpcbss.gradle
+
+// region Dependencies
+
+/// A dependency of a source set:
+///
+///     implementation [
+///       :grpc.stub,                            // a library of the version catalog, by its alias
+///       "org.example:lib:1.0",                 // module coordinates
+///       { project ":runtime" },                // a project of this build, by path
+///       { platform :spring.boot.dependencies } // a platform of the version catalog, by its alias
+///     ]
+type DependencyNotation = Symbol | String | ProjectDependency | PlatformDependency
+
+/// A dependency on a project of this build, by its path.
+record ProjectDependency {
+  /// The path of the project, such as `":runtime"`.
+  project: String
+}
+
+/// A dependency on the constraints of a platform, such as a BOM, from the version catalog.
+record PlatformDependency {
+  /// The alias of the platform in the version catalog, such as `:spring.boot.dependencies`.
+  platform: Symbol
+}
+
+/// The dependencies of a source set, by scope.
+record Dependencies {
+  /// Dependencies whose types appear in the public signatures of the source set.
+  api: [DependencyNotation]?
+  /// Dependencies that the code compiles and runs against.
+  implementation: [DependencyNotation]?
+  /// Dependencies that the code compiles against, and that are not on its runtime classpath.
+  compileOnly: [DependencyNotation]?
+  /// Dependencies on the runtime classpath only.
+  runtimeOnly: [DependencyNotation]?
+}
+
+// endregion
+
+// region Testing
+
+/// A test suite, on JUnit Jupiter.
+record TestSuite {
+  /// The dependencies of this suite only.
+  dependencies: Dependencies?
+}
+
+/// The test suites of a component.
+record Testing {
+  /// The test suites, by name. The name `test` configures the default suite; any other name adds a suite with its
+  /// sources in `src/<name>/`, which compiles and runs against the main classes. `check` runs every suite.
+  suites: [String: TestSuite]?
+}
+
+// endregion
+
+// region Traits
+
+/// A component built from Java sources.
+trait JavaComponent {
+  /// The Java version of the toolchain that compiles, tests and runs the component.
+  javaVersion: Int
+  /// The Java version that the main classes compile for, with `--release`. Without it, they compile for
+  /// [javaVersion]. The tests always compile for [javaVersion].
+  javaRelease: Int?
+  /// The group of the project, the first part of its published coordinates.
+  group: String
+  /// The version of JUnit Jupiter that every test suite of the component runs on.
+  junitJupiterVersion: String
+  /// The dependencies of the main source set.
+  dependencies: Dependencies?
+  /// The test suites of the component. Without it, the component has only its default `test` suite.
+  testing: Testing?
+}
+
+/// A component that this build publishes to Maven Central. The `publishing` extension adds its block to every root
+/// with this trait.
+trait Publishable
+
+// endregion
+
+// region Roots
+
+/// A library of this repository, published to Maven Central.
+root Library with JavaComponent & Publishable {
+  library {}
+}
+
+/// A protoc plugin: a program that protoc runs to generate code. It is built twice: a thin jar with its dependencies
+/// in the POM, and a fat jar, with the classifier `all`, that `java -jar` runs.
+root ProtocPlugin with JavaComponent & Publishable {
+  protocPlugin {
+    /// The class with the `main` method of the plugin.
+    mainClass: String
+    /// The name of the executable, such as `protoc-gen-grpc-bss`.
+    executableName: String
+  }
+}
+
+/// An example of this repository: its `.proto` files are compiled with protoc-gen-grpc-java and with the protoc
+/// plugin of `:codegen`.
+root GrpcExample with JavaComponent {
+  grpcExample {
+    /// The dependencies of the test fixtures, in `src/testFixtures/`. When set, every test suite compiles and runs
+    /// against the test fixtures.
+    testFixtures: Dependencies?
+  }
+}
+
+// endregion
+
+// region Publishing extension
+
+/// The license of a publication, in its POM.
+record License {
+  /// The name of the license, such as `"Apache-2.0"`.
+  name: String
+  /// The URL of the text of the license.
+  url: String
+}
+
+/// The source control of a publication, in its POM.
+record Scm {
+  /// The connection to the repository, such as `"scm:git:git@github.com:owner/repo.git"`. It is also the developer
+  /// connection.
+  connection: String
+  /// The URL of the repository in a browser.
+  url: String
+}
+
+/// The Maven publication of the component, signed, with its sources and javadoc jars. Its version is the release tag
+/// at HEAD, `vX.Y.Z`, without the `v`. Without a release tag at HEAD, it is the snapshot of the next minor version
+/// after the latest release tag, or `0.1.0-SNAPSHOT` before the first release. The signature is required only for a
+/// release version.
+extension Publishing for Publishable {
+  publishing {
+    /// The artifact id of the publication.
+    artifactId: String
+    /// The name of the POM.
+    name: String
+    /// The description of the POM.
+    description: String
+    /// The URL of the project, in the POM.
+    url: String
+    /// The developer of the project, in the POM, and the `Implementation-Vendor` of every jar.
+    vendor: String
+    /// The license of the project, in the POM.
+    license: License
+    /// The source control of the project, in the POM.
+    scm: Scm
+  }
+}
+
+// endregion

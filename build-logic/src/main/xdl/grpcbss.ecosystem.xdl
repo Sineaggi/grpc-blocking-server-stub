@@ -1,0 +1,12 @@
+plugin {
+  displayName "grpc-bss ecosystem"
+  description "The libraries, the protoc plugin and the examples of grpc-blocking-server-stub."
+  implementationClass :grpcbss.gradle.GrpcbssSettingsPlugin
+  reactions [
+    :grpcbss.gradle.JavaComponentReaction,
+    :grpcbss.gradle.LibraryReaction,
+    :grpcbss.gradle.ProtocPluginReaction,
+    :grpcbss.gradle.GrpcExampleReaction,
+    :grpcbss.gradle.PublishingReaction,
+  ]
+}

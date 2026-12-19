@@ -1,0 +1,8 @@
+declarativePlugins {
+  dependencies {
+    implementation [
+      "com.google.protobuf:protobuf-gradle-plugin:0.10.1",
+      "com.gradleup.nmcp:nmcp:1.6.2",
+    ]
+  }
+}

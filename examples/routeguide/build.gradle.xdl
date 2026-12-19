@@ -1,0 +1,19 @@
+grpcExample {
+  dependencies {
+    implementation [
+      :protobuf.java,
+      :grpc.stub,
+      :grpc.protobuf,
+      { project ":runtime" },
+    ]
+  }
+  testing {
+    suites [
+      test: {
+        dependencies {
+          implementation [:grpc.inprocess]
+        }
+      },
+    ]
+  }
+}

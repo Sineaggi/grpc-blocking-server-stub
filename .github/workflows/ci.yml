@@ -27,7 +27,7 @@ jobs:
         run: ./gradlew clean check --no-daemon
 
   # Every push to main publishes <next>-SNAPSHOT to Central's snapshot repository (the version
-  # is derived from the latest release tag by grpcbss.publish-conventions). Never runs for pull
+  # is derived from the latest release tag by PublishingReaction in build-logic). Never runs for pull
   # requests: secrets are only exposed to the `central` environment, and only on main.
   snapshot:
     needs: test

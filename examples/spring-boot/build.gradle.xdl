@@ -1,0 +1,48 @@
+// The application itself names no transport: Spring gRPC picks one from the runtime classpath.
+// Each test suite supplies exactly one, and runs the same tests (from testFixtures) against it.
+grpcExample {
+  dependencies {
+    implementation [
+      { platform :spring.boot.dependencies },
+      :spring.boot.starter.grpc.server,
+      :grpc.stub,
+      :grpc.protobuf,
+      { project ":runtime" },
+    ]
+  }
+  testFixtures {
+    api [
+      { platform :spring.boot.dependencies },
+      :spring.boot.starter.test,
+    ]
+    implementation [
+      :spring.boot.starter.grpc.server,
+      :grpc.stub,
+      :grpc.protobuf,
+    ]
+  }
+  testing {
+    suites [
+      test: {
+        dependencies {
+          runtimeOnly [:grpc.netty.shaded]
+        }
+      },
+      testNetty: {
+        dependencies {
+          runtimeOnly [:grpc.netty]
+        }
+      },
+      testServlet: {
+        dependencies {
+          runtimeOnly [
+            :spring.boot.starter.webmvc,
+            :grpc.servlet.jakarta,
+            // The tests' client transport; unlike Netty, Spring gRPC never starts a server for it.
+            :grpc.okhttp,
+          ]
+        }
+      },
+    ]
+  }
+}
