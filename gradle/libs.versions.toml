@@ -2,7 +2,7 @@
 protobuf = "4.36.0"
 javapoet = "1.13.0"
 grpc = "1.83.1"
-protobufGradlePlugin = "0.9.6"
+protobufGradlePlugin = "0.10.1"
 jspecify = "1.0.0"
 
 [libraries]
